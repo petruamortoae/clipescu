@@ -156,3 +156,19 @@ If time runs out: keep the applicants list read-only with achievements visible, 
 - P4.15 Compare page: add the row with the top three cities per artist.
 
 Order inside P4: these come after blocks 1, 2, 3, 6 and 10 and the compare page are working. Cut order: map first (keep the list), then the invite dialog (keep the table).
+
+## v1.5 additions for your half (see section 25 of the shared PRD)
+
+- P5.6 New migration with the schema from section 25.1.
+- P5.7 `/companie/clipperi` and `/grup/clipperi`: the clippers dashboard from section 25.2, with the cards, table and matrix views, filters, search and sort. Build it from Alex's shared components (`ClipperCard`, `AchievementRow`, `AchievementIcon`, `LevelRing`). One aggregation function `getClippersOverview(scope)` in `lib/analytics`.
+- P5.5 is replaced: no profile drawer. A click on a clipper opens Alex's profile page `/clipper/[id]`.
+- Company pages keep calm motion only.
+
+Order: table view first (it is the fastest and already useful), then cards, then the matrix. Cut order: matrix, then cards.
+
+## v1.6 additions for your half (see section 26 of the shared PRD)
+
+- P5.8 New migration with the schema from section 26.1. Coordinate with Alex first, because it drops and recreates the two achievement tables.
+- P5.9 Clippers dashboard: the matrix has 14 columns, one per trophy, with cells in the tier colour; add the filters "has trophy" and "tier at least". Icons in the table and matrix are static.
+- P5.10 Group demo page: add the button "Incheie campania", which calls Alex's `finalizeCampaign(campaignId)`.
+- Your review handler must keep `first_pass` correct and the simulator must keep `shares` filled, because Din Prima and Da mai departe depend on them.

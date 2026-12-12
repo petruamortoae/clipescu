@@ -141,3 +141,28 @@ If time runs out: keep achievement unlock, points count-up and leaderboard movem
 
 - A4.4d Extend `lib/sim/personas.ts` and `supabase/seed-analytics.ts` as in section 24.6: 8 cities per artist, a pool of 60 fictional commenter handles per artist with a steep distribution, `author_handle` and `comment_likes` on every comment sample.
 - This is part of the analytics data generator and has the same deadline: merged at the hour 11 slot.
+
+## v1.5 additions for your half (see section 25 of the shared PRD)
+
+- A3.13 `scripts/import-achievements.ts` and the generic rule engine in `lib/achievements` (section 25.1), including `getAchievementProgress` and rarity. Put the spreadsheet at `docs/achievements.xlsx` and the icon files in `public/achievements/`.
+- A3.14 Shared components, merged as early as possible because the other half builds on them: `AchievementIcon` (custom icon with lucide fallback, tier colour, locked state, progress ring), `AchievementRow`, `AchievementCard`, `AchievementGrid`, `LevelRing`, `XpBar`, `ClipperCard`.
+- A3.15 The clipper profile from section 25.3 at `/clipper/[id]` and `/panou/profil`. The visual design is yours.
+- A3.16 The event queue: write `clipper_events` from `onSubmissionReviewed`, `recomputeStats`, `updateMissions`, `checkAchievements` and the application acceptance; a client provider that plays unseen events in order and marks them seen.
+- A3.17 Every row of the table in section 25.4. Do them in this order: XP bar with flying points, achievement unlock sequence, level up, mission claim, leaderboard rank toasts, achievement grid interactions, then the rest.
+- Seed: demo clippers get varied achievement sets and a few unseen events, so the first login on stage plays an unlock.
+
+If time runs out, keep: XP bar, achievement unlock, level up, the profile grid with progress rings. Drop sound, vibration, tilt and ripple first.
+
+## v1.6 additions for your half (see section 26 of the shared PRD)
+
+This replaces A3.9 and A3.13.
+
+- A3.18 `scripts/build-icons.ts`: converts the 79 PNG files from `docs/Iconite trofee/Iconite/` to WebP in `public/achievements/` at 512 px and 128 px. Run it once and commit the output.
+- A3.19 `scripts/import-achievements.ts`: reads sheet "Catalog" of `docs/Clipescu-Trofee.xlsx` and fills `achievements`, with the fallback table from section 26.2.
+- A3.20 Engine in `lib/achievements`: one function per metric in section 26.2, the entry conditions for the four special trophies, the never-go-down rule, tier change events, `finalizeCampaign`, and `getAchievementProgress` returning value, tier, next threshold and percent.
+- A3.21 `AchievementIcon` with `code` and `tier`, the three animated treatments from section 26.3 for Epic, Legendar and Exclusiv, static everywhere the catalogue says static, and the Jackpot fallback from section 26.4.
+- A3.22 Achievement card, the six-tier sheet, the 14-slot profile grid, tier colours as Tailwind tokens.
+- A3.23 Unlock behaviour per tier as in section 26.3. The long sequence exists only for Epic and above.
+- Seed as in section 26.6.
+
+Order: icons build, import, engine for the five simplest metrics (Primul Cut, Din Prima, Multi-Artist, Fan Adevarat, Da mai departe), the icon component and the profile grid. Then competition trophies with `finalizeCampaign`. Special trophies last; for the demo their values can come from the seed.

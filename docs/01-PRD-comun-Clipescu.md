@@ -1,6 +1,6 @@
 # Clipescu: shared PRD (contract for both builders)
 
-Version 1.4, 12 December 2026. Change from 1.3: fan map and top fans (section 24). Change from 1.2: achievements named (section 23.3). Change from 1.1: campaign points, achievements, campaign applications, animation rules (section 23). Change from 1.0: analytics added (section 22, schema additions in section 15, seed in section 17). Event: HACKSTAGE, Bucharest, 12 to 13 December 2026. Track: Fans & Audience.
+Version 1.6, 12 December 2026. Change from 1.5: achievements now follow the team's catalogue docs/Clipescu-Trofee.xlsx, 14 trophies with 6 tiers each (section 26). Change from 1.4: clippers dashboard, full clipper profile, data-driven achievements with custom icons, game-style interaction (section 25). Change from 1.3: fan map and top fans (section 24). Change from 1.2: achievements named (section 23.3). Change from 1.1: campaign points, achievements, campaign applications, animation rules (section 23). Change from 1.0: analytics added (section 22, schema additions in section 15, seed in section 17). Event: HACKSTAGE, Bucharest, 12 to 13 December 2026. Track: Fans & Audience.
 
 This file is the contract. Both builders (Petru with Claude, Alex with ChatGPT) give it to their AI tool together with their own PRD (02 or 03). Nothing in this file changes during the 24 hours without both builders agreeing out loud.
 
@@ -815,3 +815,245 @@ create table fan_invites (
 ### 24.7 Definition of done
 
 Each of the three artist pages shows a different map and a different top 10; inviting a fan changes the row to "Invitat" and survives a refresh; the sentence under the map names the right three cities.
+
+## 25. Clippers dashboard, clipper profile and game-style gamification (v1.5)
+
+This section overrides sections 23.3 and 23.5 where they differ.
+
+### 25.1 Achievements become data-driven
+
+The list of achievements is no longer fixed in the PRD. It comes from the team's spreadsheet, and the icons come from the team's asset files. The ten achievements in section 23.3 are only the fallback if the spreadsheet is missing.
+
+New migration:
+
+```sql
+alter table achievements
+  add column category text,                 -- e.g. 'clipuri', 'vizualizari', 'constanta', 'clasament', 'calitate'
+  add column tier text,                     -- 'bronz' | 'argint' | 'aur' | 'legendar'
+  add column metric text,                   -- see the metric list below
+  add column threshold numeric,
+  add column points_reward int not null default 0,
+  add column icon_path text,                -- e.g. '/achievements/first_clip.svg'
+  add column is_secret boolean not null default false;
+
+alter table clipper_achievements add column seen boolean not null default false;
+
+alter table profiles
+  add column avatar_url text,
+  add column bio text,
+  add column featured_achievements text[] not null default '{}';   -- up to 3 codes shown in the profile header
+
+create table clipper_events (
+  id uuid primary key default gen_random_uuid(),
+  clipper_id uuid not null references profiles(id) on delete cascade,
+  kind text not null,          -- 'achievement' | 'level_up' | 'points' | 'mission' | 'rank_up' | 'accepted' | 'verdict' | 'streak'
+  payload jsonb not null default '{}',
+  seen boolean not null default false,
+  created_at timestamptz default now());
+```
+
+RLS: a clipper selects and updates `seen` on own `clipper_events`; inserts by the service role. Realtime on `clipper_events`.
+
+Import: `scripts/import-achievements.ts` (owner Alex), run with `npx tsx`, reads `docs/achievements.xlsx` with the `exceljs` package and upserts into `achievements`. Expected columns: `code`, `title`, `description`, `category`, `tier`, `metric`, `threshold`, `points`, `icon`. If the spreadsheet uses other column names, map them in one object at the top of the script. Rows with an unknown metric are imported and shown, but never unlock automatically; the script prints them.
+
+Icons: files live in `public/achievements/`, named by achievement code or by the `icon` column. `AchievementIcon` renders the file from `icon_path`; when the file is missing it falls back to a lucide icon so nothing breaks.
+
+Supported metrics for the generic rule engine (`checkAchievements` evaluates `value >= threshold`):
+
+| Metric | Meaning |
+|---|---|
+| `approved_clips` | approved clips, all campaigns |
+| `first_pass_clips` | clips approved on the first try |
+| `prompt_clips` | approved clips made from own prompt |
+| `max_clip_views` | verified views of the clipper's best clip |
+| `total_views` | verified views, all clips |
+| `streak_days` | longest run of days with an approved clip |
+| `best_rank` | best final rank in a campaign (lower is better, so the rule is `value <= threshold`) |
+| `clean_clips` | approved clips while having zero `banned` or `meaning` rejections |
+| `artists_count` | different artists with at least one approved clip |
+| `campaigns_count` | campaigns with at least one approved clip |
+| `missions_completed` | completed missions |
+| `total_points` | points, all campaigns |
+| `level_index` | 0 Bronz, 1 Argint, 2 Aur, 3 Platina |
+| `superfan_score` | best campaign superfan score |
+
+`getAchievementProgress(clipperId)` in `lib/achievements` returns, for every achievement, `{code, unlocked, value, threshold, percent}`. Locked achievements show a progress ring from it.
+
+Rarity: each achievement shows "Detinut de X la suta dintre clipperi", computed from `clipper_achievements`.
+
+### 25.2 Clippers dashboard (company and group)
+
+Routes: `/companie/clipperi` (clippers who joined or applied to the company's campaigns) and `/grup/clipperi` (all). Owner of the page: Petru. It is built from Alex's shared components, so it looks like the rest of the gamification.
+
+- Top tiles: clippers, active in the last 7 days, achievements unlocked in the last 7 days, average superfan score.
+- Two views with a toggle:
+  - Cards: avatar, name, level ring, points, superfan score, three featured achievements, achievements count.
+  - Table: name, level, points, superfan score, verified views, approved clips, first-pass rate, earnings, streak, achievements count with `AchievementRow`, campaigns, last active.
+- Third view "Matrice": rows are clippers, columns are achievements, a lit cell means unlocked. Column header shows the icon and how many clippers have it.
+- Filters: campaign, artist, level, "has achievement" (multi-select), active this week. Search by name. Sort by any table column.
+- Clicking a clipper opens the clipper profile (25.3) in the same tab group. This replaces the profile drawer from requirement P5.5.
+- From the applicants page (23.4) the same card component is used.
+
+### 25.3 Clipper profile
+
+Route: `/clipper/[id]`, readable by everyone; the clipper edits own profile at `/panou/profil`. Owner: Alex. The visual design, banners, frames and icon treatment are Alex's.
+
+- Header: avatar with a level frame, name, level and XP bar to the next level, three featured achievements, superfan score, rank badge of the best campaign.
+- Stat tiles: verified views, approved clips, first-pass rate, earnings (own profile and company view only), streak, campaigns, artists.
+- "Achievements": the full grid, grouped by category. Unlocked ones in colour with unlock date and rarity; locked ones dimmed with a progress ring and the objective; secret ones shown as "?" until unlocked. Counter "12 din 40".
+- "Activitate": timeline of events (achievement, level, mission, rank).
+- "Cele mai bune clipuri": top 3 by superfan score, playable.
+- "Campanii": campaigns joined with rank and points in each.
+- Own profile only: pick the three featured achievements, edit avatar and bio.
+
+### 25.4 Game-style interaction
+
+Goal: the clipper side feels like a game. Every action gives immediate, animated feedback. Owner: Alex. Libraries: `motion`, `canvas-confetti`.
+
+Mechanism: every reward writes a `clipper_events` row. The clipper app listens on realtime and also reads unseen events on load, plays them one after another from a queue, then marks them seen. This is how an animation plays exactly once, even if the clipper was offline when it happened.
+
+| Element | Behaviour |
+|---|---|
+| XP bar | Always visible in the clipper header. Points fly from where they were earned into the bar, the bar fills, the number ticks up |
+| Level up | Full-screen moment: level frame morphs to the new level, burst, the new unlocks listed one by one |
+| Achievement unlock | Screen dims, a card flips to reveal the icon, a shine sweeps across it, particles in the tier colour, title and rarity appear, button "Vezi profilul". Tier decides the intensity: legendar gets the longest sequence |
+| Achievement grid | Cards tilt toward the pointer, unlocked ones shine on hover, locked ones shake on tap and show what is missing ("inca 2 clipuri") |
+| Progress rings | Animate from the old value to the new one each time progress changes |
+| Missions | Shown as quest cards. A finished mission shows a button "Revendica"; pressing it opens the reward and the points fly to the XP bar |
+| Streak | A flame next to the avatar that grows with the streak length and pulses when today's clip is approved |
+| Leaderboard | Rows slide to new positions; a toast "Ai urcat pe locul 4" and "L-ai depasit pe [name]" when the rank improves |
+| Verdict | Approved: check mark draws, card glows green, points fly out. Rejected: one shake, the reason slides open |
+| Clip generation | Animated waveform and step labels while waiting, then the clip card drops in |
+| Application accepted | A lock opens, the campaign unlocks with a sweep |
+| Toast queue | Small rewards stack as toasts bottom right, at most three visible |
+| Numbers | Every number that changes ticks to its new value |
+| Buttons and cards | Press scale, hover lift, ripple on primary actions |
+| Phone | `navigator.vibrate` short pulse on unlock and level up, where supported |
+| Sound | Off by default, a toggle in the header. Three short sounds: points, unlock, level up |
+
+Rules: sequences are skippable with a tap; nothing blocks navigation for more than 3 seconds; at most one full-screen moment at a time, the rest wait in the queue; `prefers-reduced-motion` reduces everything to fades; company pages use calm motion only (count-up, chart draw, row slide), no confetti.
+
+### 25.5 Definition of done
+
+Importing the spreadsheet fills `achievements` and the grid shows the team's icons; unlocking an achievement for a logged-in clipper plays the unlock sequence once and never again; the clippers dashboard shows all three views with working filters; opening a clipper from the dashboard shows the full profile; the matrix view makes it obvious at a glance who has what.
+
+## 26. Achievements v1.6: the team's catalogue (14 trophies, 6 tiers)
+
+Source of truth: `docs/Clipescu-Trofee.xlsx` (sheets "Catalog" and "Trepte") and the icon files in `docs/Iconite trofee/Iconite/`. This section replaces section 23.3 and section 25.1 completely. Sections 25.2, 25.3 and 25.4 stay, read with the changes below.
+
+Wording in the UI: the section is called "Achievements". Each item keeps its own name from the catalogue. Tier names are Comun, Neobisnuit, Rar, Epic, Legendar, Exclusiv, written with Romanian diacritics in the UI (Neobișnuit).
+
+### 26.1 Model
+
+Each achievement is one trophy with six tiers. A clipper holds each trophy at most once; the profile shows the highest tier reached, and reaching a new tier replaces the icon. The collection therefore has 14 slots.
+
+Migration (the two tables hold only seed data, so they are dropped and recreated):
+
+```sql
+drop table if exists clipper_achievements;
+drop table if exists achievements;
+
+create table achievements (
+  code text primary key,                 -- e.g. 'primul-cut'
+  category text not null,                -- 'creativitate' | 'competitie' | 'public' | 'loialitate' | 'speciale'
+  title text not null,
+  indicator text not null,               -- the Romanian sentence from the catalogue
+  metric text not null,
+  thresholds int[] not null,             -- six values, Comun to Exclusiv
+  has_entry_condition boolean not null default false,
+  entry_text text,
+  symbol text,
+  sort int not null default 0);
+
+create table clipper_achievements (
+  clipper_id uuid references profiles(id) on delete cascade,
+  achievement_code text references achievements(code),
+  eligible boolean not null default true,   -- false until a special trophy's entry condition is met
+  value numeric not null default 0,
+  tier int not null default -1,             -- -1 none, 0 Comun ... 5 Exclusiv
+  tier_dates jsonb not null default '{}',   -- {"0":"2026-12-12T10:00:00Z", ...}
+  updated_at timestamptz default now(),
+  primary key (clipper_id, achievement_code));
+
+alter table clipper_stats add column final_rank int;
+alter table profiles add column og_number int;      -- 1 to 100, set at the first approved clip
+```
+
+Keep from section 25.1: `profiles.avatar_url`, `profiles.bio`, `profiles.featured_achievements`, and the `clipper_events` table. Drop from 25.1: the extra columns on `achievements` and the spreadsheet column mapping.
+
+RLS as before: both tables readable by everyone, writes by the service role. Realtime on `clipper_achievements`.
+
+Two rules for the engine:
+- Value and tier never go down. `value = max(stored, computed)`, `tier = highest index whose threshold is <= value`. This also keeps seeded history intact.
+- A tier change writes one `clipper_events` row of kind `achievement` with `{code, tier, previous_tier}`.
+
+### 26.2 Catalogue
+
+| Code | Category | Title | Metric | Comun | Neobisnuit | Rar | Epic | Legendar | Exclusiv |
+|---|---|---|---|---|---|---|---|---|---|
+| `primul-cut` | creativitate | Primul Cut | approved clips, total | 1 | 3 | 5 | 10 | 25 | 50 |
+| `din-prima` | creativitate | Din Prima | clips approved on the first try, total | 5 | 10 | 20 | 40 | 75 | 150 |
+| `mana-lui-midas` | creativitate | Mana lui Midas | complete sets of 5 distinct clips with at least 100,000 verified views each | 1 | 2 | 3 | 5 | 8 | 12 |
+| `top-10` | competitie | Top 10 | campaigns ended in places 1 to 10 | 1 | 3 | 5 | 10 | 25 | 50 |
+| `podium` | competitie | Podium | campaigns ended in places 1 to 3 | 1 | 2 | 4 | 8 | 15 | 30 |
+| `campion` | competitie | Campion | campaigns won | 1 | 2 | 3 | 5 | 7 | 10 |
+| `da-mai-departe` | public | Da mai departe | highest number of shares recorded on a single clip | 100 | 250 | 500 | 1000 | 5000 | 10000 |
+| `multi-artist` | loialitate | Multi-Artist | different artists with at least one approved clip | 3 | 5 | 7 | 10 | 15 | 20 |
+| `fan-adevarat` | loialitate | Fan Adevarat | approved clips for the same artist (best artist counts) | 5 | 10 | 25 | 50 | 75 | 100 |
+| `veteran` | loialitate | Veteran | distinct calendar months with at least one approved clip, Bucharest time, not necessarily consecutive | 12 | 15 | 18 | 24 | 30 | 36 |
+| `og-clipper` | speciale | OG Clipper | approved clips, total (including the first) | 1 | 5 | 10 | 25 | 50 | 100 |
+| `founding-member` | speciale | Founding Member | active months counted from the first eligible month | 1 | 2 | 3 | 6 | 9 | 12 |
+| `jackpot` | speciale | Jackpot | approved clips counted from the jackpot clip onward | 1 | 7 | 17 | 27 | 47 | 77 |
+| `dark-horse` | speciale | Dark Horse | campaigns won (including the first) | 1 | 2 | 3 | 5 | 7 | 10 |
+
+Entry conditions for the four special trophies, checked once and stored in `eligible`:
+- OG Clipper: the clipper is among the first 100 clippers with an approved clip (`profiles.og_number` is set).
+- Founding Member: at least one approved clip inside the launch period. The period comes from two env variables, `LAUNCH_START` and `LAUNCH_END`. For the event, set it to the hackathon weekend.
+- Jackpot: one verified reading shows exactly 777,777 views on a clip.
+- Dark Horse: the clipper wins the first campaign joined.
+
+Competition counting: a win counts for Top 10, Podium and Campion; places 2 and 3 count for Top 10 and Podium; places 4 to 10 count for Top 10 only.
+
+Final ranks: `finalizeCampaign(campaignId)` in `lib/achievements` sets `campaigns.status = 'ended'`, writes `clipper_stats.final_rank` by points, then runs the engine for every member. A button "Incheie campania" in the group demo page calls it. On stage this is a strong moment: ending a campaign hands out trophies live.
+
+The seed loads this table from `docs/Clipescu-Trofee.xlsx` with `scripts/import-achievements.ts` (`exceljs`): sheet "Catalog", header row is the one starting with "Categorie", tier columns in the order above. If the file is missing, the script falls back to the table in this section.
+
+### 26.3 Tiers
+
+| Index | Tier | Look | Colour token | Icon | On unlock |
+|---|---|---|---|---|---|
+| 0 | Comun | silver | `tier-comun #C0C6CF` | static | icon and name appear at once |
+| 1 | Neobisnuit | lime green | `tier-neobisnuit #C6FF3D` | static | icon and name appear at once |
+| 2 | Rar | electric blue | `tier-rar #2D7BFF` | static | icon and name appear at once |
+| 3 | Epic | violet | `tier-epic #7C5CFF` | animated | one pulse lights the symbol |
+| 4 | Legendar | gold | `tier-legendar #F5B93A` | animated | a ray crosses the metal and leaves sparks |
+| 5 | Exclusiv | iridescent | gradient | animated | colours split into a prismatic halo |
+
+Rules from the catalogue, which override section 25.4 where they differ:
+- The first three tiers stay static, also at unlock. The interface around them still moves (card pops in, points fly to the XP bar, progress bar fills), but the icon does not.
+- Epic, Legendar and Exclusiv animate on tap for at most 400 ms and on unlock for at most 2.5 seconds.
+- In the leaderboard, in the dashboard table and matrix, and with reduced motion, all icons are static.
+- On the profile, the tier name is written next to the colour, so colour is never the only signal.
+
+The icon files are static PNGs. The motion for the top three tiers is done in code over the image: a violet wave along the outline for Epic, a light sweep with sparks for Legendar, a slow hue shift with a prismatic halo for Exclusiv.
+
+### 26.4 Icons
+
+- Source files: `docs/Iconite trofee/Iconite/{category}-{code}-{tier}.png`, where tier is one of `comun`, `neobisnuit`, `rar`, `epic`, `legendar`, `exclusiv`. Example: `creativitate-primul-cut-rar.png`.
+- The source files are 200 to 530 KB each, 79 files, about 28 MB in total. They must not be served as they are. `scripts/build-icons.ts` (owner Alex, `sharp` package) writes `public/achievements/{category}-{code}-{tier}.webp` at 512 px and `...-sm.webp` at 128 px.
+- `AchievementIcon` takes `code` and `tier` and builds the path. Locked state: the Comun icon in greyscale at 40 percent opacity.
+- Missing files: Jackpot has only the Exclusiv icon (`speciale-jackpot-exclusiv.png`). Until the other five exist, lower Jackpot tiers show the Exclusiv image inside a frame in the tier colour.
+
+### 26.5 Display
+
+- Achievement card: icon at the current tier, title, tier name, current value, progress bar to the next tier ("3 din 5 pentru Rar"), the indicator sentence, date of the last tier. Tapping opens a sheet with all six tiers, reached ones lit, each with its threshold.
+- Profile grid: 14 slots grouped by the five categories. Special trophies whose entry condition is not met show as "?" with the entry text.
+- Counter in the profile header: trophies held out of 14, and the highest tier reached.
+- Featured achievements: up to three, chosen by the clipper.
+- Dashboard matrix (section 25.2): 14 columns, one per trophy; each cell shows the tier colour and tier initial, empty when not held. Column header: small icon and number of holders.
+- Dashboard filters: "has trophy" and "tier at least".
+- Rarity line per trophy and tier: share of clippers who reached it.
+
+### 26.6 Demo data
+
+The 12 seeded clippers get stored values that spread across all tiers, including one clipper with a Legendar and one with an Exclusiv, so every animation can be shown. Veteran and Founding Member use stored values, because the demo has no months of history. Two clippers sit one step below a new tier in the open campaign, so a single approved clip on stage triggers a tier change.
