@@ -7,6 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "17.1"
+  }
   public: {
     Tables: {
       achievements: {
@@ -17,6 +22,7 @@ export type Database = {
           sort: number
           title: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           description: string
@@ -38,19 +44,20 @@ export type Database = {
           artist_slug: string
           company_id: string | null
           generated_at: string | null
-          summary: Json
+          summary: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           artist_slug: string
           company_id?: string | null
           generated_at?: string | null
-          summary: Json
+          summary: NonNullable<Json>
         }
         Update: {
           artist_slug?: string
           company_id?: string | null
           generated_at?: string | null
-          summary?: Json
+          summary?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -71,6 +78,7 @@ export type Database = {
           note: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           campaign_id: string
           clipper_id: string
@@ -112,6 +120,7 @@ export type Database = {
           is_baseline: boolean
           value: number
         }
+        ComputedFields: never
         Insert: {
           campaign_id: string
           day: string
@@ -155,12 +164,13 @@ export type Database = {
           rate_per_1k_ron: number
           requires_approval: boolean
           result_label: string
-          rules: Json
+          rules: NonNullable<Json>
           starts_at: string | null
           status: Database["public"]["Enums"]["campaign_status_t"]
           title: string
           track_title: string | null
         }
+        ComputedFields: never
         Insert: {
           artist_name: string
           artist_slug?: string
@@ -179,7 +189,7 @@ export type Database = {
           rate_per_1k_ron?: number
           requires_approval?: boolean
           result_label?: string
-          rules?: Json
+          rules?: NonNullable<Json>
           starts_at?: string | null
           status?: Database["public"]["Enums"]["campaign_status_t"]
           title: string
@@ -203,7 +213,7 @@ export type Database = {
           rate_per_1k_ron?: number
           requires_approval?: boolean
           result_label?: string
-          rules?: Json
+          rules?: NonNullable<Json>
           starts_at?: string | null
           status?: Database["public"]["Enums"]["campaign_status_t"]
           title?: string
@@ -226,6 +236,7 @@ export type Database = {
           clipper_id: string
           unlocked_at: string | null
         }
+        ComputedFields: never
         Insert: {
           achievement_code: string
           campaign_id?: string | null
@@ -276,6 +287,7 @@ export type Database = {
           updated_at: string | null
           verified_views: number
         }
+        ComputedFields: never
         Insert: {
           approved_clips?: number
           campaign_id: string
@@ -330,6 +342,7 @@ export type Database = {
           sentiment: string | null
           submission_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string | null
@@ -369,6 +382,7 @@ export type Database = {
           slug: string
           type: Database["public"]["Enums"]["company_type_t"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -393,17 +407,18 @@ export type Database = {
           error: string | null
           finished_at: string | null
           id: string
-          payload: Json
+          payload: NonNullable<Json>
           started_at: string | null
           status: Database["public"]["Enums"]["job_status_t"]
           type: Database["public"]["Enums"]["job_type_t"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           error?: string | null
           finished_at?: string | null
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           started_at?: string | null
           status?: Database["public"]["Enums"]["job_status_t"]
           type: Database["public"]["Enums"]["job_type_t"]
@@ -413,7 +428,7 @@ export type Database = {
           error?: string | null
           finished_at?: string | null
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           started_at?: string | null
           status?: Database["public"]["Enums"]["job_status_t"]
           type?: Database["public"]["Enums"]["job_type_t"]
@@ -441,6 +456,7 @@ export type Database = {
           thumbnail_path: string | null
           title: string | null
         }
+        ComputedFields: never
         Insert: {
           campaign_id: string
           created_at?: string | null
@@ -512,6 +528,7 @@ export type Database = {
           mission_id: string
           progress: number
         }
+        ComputedFields: never
         Insert: {
           clipper_id: string
           completed_at?: string | null
@@ -551,6 +568,7 @@ export type Database = {
           target: number
           title: string
         }
+        ComputedFields: never
         Insert: {
           campaign_id?: string | null
           code: string
@@ -589,6 +607,7 @@ export type Database = {
           points: number
           submission_id: string | null
         }
+        ComputedFields: never
         Insert: {
           campaign_id?: string | null
           clipper_id: string
@@ -640,6 +659,7 @@ export type Database = {
           is_guest: boolean
           role: Database["public"]["Enums"]["role_t"]
         }
+        ComputedFields: never
         Insert: {
           company_id?: string | null
           created_at?: string | null
@@ -674,6 +694,7 @@ export type Database = {
           reward_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           clipper_id?: string | null
           created_at?: string | null
@@ -716,6 +737,7 @@ export type Database = {
           stock: number
           title: string
         }
+        ComputedFields: never
         Insert: {
           company_id?: string | null
           cost_points?: number
@@ -756,6 +778,7 @@ export type Database = {
           submission_id: string
           total: number | null
         }
+        ComputedFields: never
         Insert: {
           computed_at?: string | null
           consistency?: number | null
@@ -794,6 +817,7 @@ export type Database = {
           storage_path: string
           transcript: Json | null
         }
+        ComputedFields: never
         Insert: {
           campaign_id: string
           created_at?: string | null
@@ -832,6 +856,7 @@ export type Database = {
           submission_id: string
           traffic: Json | null
         }
+        ComputedFields: never
         Insert: {
           age?: Json | null
           cities?: Json | null
@@ -879,6 +904,7 @@ export type Database = {
           submission_id: string
           views: number
         }
+        ComputedFields: never
         Insert: {
           avg_watch_s?: number | null
           captured_at?: string | null
@@ -948,6 +974,7 @@ export type Database = {
           verdict: Json | null
           verdict_reason: string | null
         }
+        ComputedFields: never
         Insert: {
           appealed?: boolean
           campaign_id: string
@@ -1021,8 +1048,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      auth_company_id: { Args: never; Returns: string }
-      auth_role: { Args: never; Returns: Database["public"]["Enums"]["role_t"] }
+      auth_company_id: { Args: Record<PropertyKey, never>; Returns: string }
+      auth_role: {
+        Args: Record<PropertyKey, never>
+        Returns: Database["public"]["Enums"]["role_t"]
+      }
     }
     Enums: {
       campaign_status_t: "draft" | "library_review" | "live" | "ended"
@@ -1225,4 +1255,3 @@ export const Constants = {
     },
   },
 } as const
-

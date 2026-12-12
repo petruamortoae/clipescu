@@ -20,7 +20,7 @@ Fill in `.env.local`. Required for the app: the three Supabase values, `NEXT_PUB
 
 ## 2. Database: migration and seed
 
-One person does this once per Supabase project.
+**Already done on the shared project on 12 December** (migration, seed, auth settings, passwords). Do not run it again there. The steps below are for a new project.
 
 In the Supabase dashboard, first:
 
@@ -60,7 +60,7 @@ Later edits to `seed.sql` are NOT applied by `db push --include-seed`: the CLI l
 
 Seeded accounts: `grup@clipescu.test` (group admin), `label@clipescu.test` and `festival@clipescu.test` (companies), `clipper1@clipescu.test` to `clipper12@clipescu.test`.
 
-`types/database.ts` is generated. If the schema ever changes (both builders agree first): `npm run types`.
+`types/database.ts` is generated. If the schema ever changes (both builders agree first): add a new migration file, push it, then `npm run types`. The CLI reads the account from `SUPABASE_ACCESS_TOKEN` in the shell; it does not read `.env.local`.
 
 ## 3. The app
 
