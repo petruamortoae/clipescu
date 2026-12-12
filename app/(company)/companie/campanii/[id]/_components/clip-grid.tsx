@@ -1,8 +1,10 @@
 "use client";
 
+import { Download } from "lucide-react";
 import { motion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { StatusBadge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { VideoCard } from "@/components/ui/video-card";
 import { clipGenerated } from "@/lib/motion/presets";
 import { createClient } from "@/lib/supabase/client";
@@ -33,7 +35,7 @@ export function ClipGrid({ className, children }: { className?: string; children
 type ClipTileProps = {
   clip: Pick<
     Tables<"library_clips">,
-    "status" | "title" | "hook_text" | "pick_reason" | "start_s" | "end_s" | "path_captioned" | "thumbnail_path"
+    "id" | "status" | "title" | "hook_text" | "pick_reason" | "start_s" | "end_s" | "path_captioned" | "path_clean" | "thumbnail_path"
   >;
   showHook?: boolean;
   badge?: ReactNode;
@@ -68,6 +70,7 @@ export function ClipTile({ clip, showHook, badge, className, children }: ClipTil
     <motion.div variants={clipGenerated} initial="hidden" animate="show" className="flex min-w-0 flex-1">
       <VideoCard
         src={url(clip.path_captioned)}
+        cleanSrc={url(clip.path_clean)}
         poster={url(clip.thumbnail_path)}
         title={clip.title ?? "Clip"}
         subtitle={showHook && clip.hook_text ? `„${clip.hook_text}”` : undefined}
@@ -79,6 +82,19 @@ export function ClipTile({ clip, showHook, badge, className, children }: ClipTil
           {clock(clip.start_s)} – {clock(clip.end_s)}
         </p>
         {children}
+        <div className="flex flex-col gap-2">
+          {([["cu", clip.path_captioned], ["fara", clip.path_clean]] as const).map(
+            ([version, path]) =>
+              path && (
+                <Button key={version} asChild variant="secondary" className="h-auto min-h-11 px-3 py-1 text-center whitespace-normal">
+                  <a href={supabase.storage.from("clips").getPublicUrl(path, { download: `clipescu-${clip.id}-${version}-efecte.mp4` }).data.publicUrl}>
+                    <Download aria-hidden />
+                    {version === "cu" ? "Descarcă cu efecte" : "Descarcă fără efecte"}
+                  </a>
+                </Button>
+              ),
+          )}
+        </div>
       </VideoCard>
     </motion.div>
   );

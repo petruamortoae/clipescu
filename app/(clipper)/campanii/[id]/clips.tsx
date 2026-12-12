@@ -44,7 +44,7 @@ function LibraryClip({ clip, campaignId, clipperId, unlocked, index }: {
   return (
     <motion.li className="min-w-0" initial="hidden" animate="show"
       variants={clip.own && index < MAX_ANIMATED_ITEMS ? clipGenerated : undefined}>
-      <VideoCard src={clip.preview} poster={clip.poster} title={title} subtitle={clip.hook} className="h-full"
+      <VideoCard src={clip.preview} cleanSrc={unlocked && clip.captioned ? clip.cleanPreview : null} poster={clip.poster} title={title} subtitle={clip.hook} className="h-full"
         badge={clip.own ? <Badge variant="primary">Unghiul tău</Badge> : undefined}>
         {!clip.preview && <p className="text-sm text-muted">Previzualizarea nu este disponibilă.</p>}
         <motion.div
@@ -60,8 +60,8 @@ function LibraryClip({ clip, campaignId, clipperId, unlocked, index }: {
                 disabled={!unlocked || !clip[version] || pending} onClick={() => download(version)}>
                 <Icon aria-hidden />
                 {version === "clean" && unlocked && !clip.clean
-                  ? "Se pregătește versiunea fără subtitrări…"
-                  : version === "captioned" ? "Descarcă cu subtitrări" : "Descarcă fără subtitrări"}
+                  ? "Se pregătește versiunea fără efecte…"
+                  : version === "captioned" ? "Descarcă cu subtitrări și efecte" : "Descarcă fără subtitrări și efecte"}
               </Button>
             );
           })}

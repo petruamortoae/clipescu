@@ -164,6 +164,7 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
       hook: clip.hook_text,
       poster: mediaUrl(db, "clips", clip.thumbnail_path),
       preview: mediaUrl(db, "clips", clip.path_captioned || clip.path_clean),
+      cleanPreview: mediaUrl(db, "clips", clip.path_clean),
       captioned: Boolean(clip.path_captioned),
       clean: Boolean(clip.path_clean),
     })),

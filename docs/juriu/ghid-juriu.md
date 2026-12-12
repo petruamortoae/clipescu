@@ -21,7 +21,7 @@ Dacă sunteți mai mulți, fiecare folosește alt cont de clipper.
 
 1. Intră în cont și deschide Campanii, apoi „NOVA: Miez de noapte”. Apasă „Intră în campanie”.
 2. La „Vrei un clip doar al tău?” scrie ce moment vrei, de exemplu „momentul despre frigider”, și apasă „Generează clipul meu”. Durează de obicei sub un minut.
-3. Descarcă un clip cu subtitrări.
+3. Descarcă un clip. Îl ai în două versiuni: cu subtitrări și efecte sau fără ele, gata de montat. Butoanele „Cu efecte” și „Fără efecte” îți arată diferența.
 4. Deschide fila „Clipurile mele”, apasă „Încarcă versiunea finală” și alege fișierul. Scrie descrierea: `NOVA, „Miez de noapte” #ad`. Trimite la verificare.
 5. Primești verdictul de obicei în 10–16 secunde. Încearcă și fără #ad: clipul e respins și vezi motivul, plus rezultatul fiecăreia dintre cele 7 reguli.
 

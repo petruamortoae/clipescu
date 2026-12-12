@@ -74,7 +74,7 @@ export async function requestDownload(input: z.infer<typeof download>) {
   const src = mediaUrl(access.db, "clips", path);
   if (!src) return null;
   const url = new URL(src);
-  url.searchParams.set("download", `clipescu-${clipId}-${version === "clean" ? "fara" : "cu"}-subtitrari.mp4`);
+  url.searchParams.set("download", `clipescu-${clipId}-${version === "clean" ? "fara" : "cu"}-efecte.mp4`);
   return url.href;
 }
 

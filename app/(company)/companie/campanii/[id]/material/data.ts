@@ -10,7 +10,7 @@ export const SOURCE_JOBS: Enums<"job_type_t">[] = ["transcribe", "auto_clip"];
 export type Clip = Pick<
   Tables<"library_clips">,
   | "id" | "source_video_id" | "status" | "start_s" | "end_s" | "title" | "hook_text"
-  | "pick_reason" | "path_captioned" | "thumbnail_path"
+  | "pick_reason" | "path_captioned" | "path_clean" | "thumbnail_path"
 >;
 export type Job = Pick<Tables<"jobs">, "id" | "type" | "status" | "error" | "created_at" | "started_at"> & {
   source: string | null;
@@ -50,7 +50,7 @@ export async function loadSources(
     supabase
       .from("library_clips")
       .select(
-        "id, source_video_id, status, start_s, end_s, title, hook_text, pick_reason, path_captioned, thumbnail_path",
+        "id, source_video_id, status, start_s, end_s, title, hook_text, pick_reason, path_captioned, path_clean, thumbnail_path",
       )
       .eq("origin", "auto")
       .in("source_video_id", ids)
