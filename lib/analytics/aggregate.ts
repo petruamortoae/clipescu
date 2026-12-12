@@ -2,7 +2,8 @@
 // The database returns the newest metrics per clip; the grouping runs on the server.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { campaignLift, earnings, isSuspicious } from "@/lib/score/results";
-import type { Database, Json } from "@/types/database";
+import type { Database, Enums, Json } from "@/types/database";
+import { cityName } from "./cities";
 import { count, HOOKS, HOUR_BLOCKS, LENGTHS, MOMENTS, percent, PLATFORMS } from "./labels";
 
 type Client = SupabaseClient<Database>;
@@ -199,7 +200,7 @@ export type Share = { key: string; share: number };
 /** Average split over the clips, weighted by views. Biggest first, or in the given order. */
 function split(
   clips: ClipStats[],
-  part: "age" | "gender" | "traffic" | "cities",
+  part: "age" | "gender" | "traffic",
   order?: string[],
 ): Share[] {
   const totals = new Map<string, number>();
@@ -207,16 +208,49 @@ function split(
   for (const { audience, views } of clips) {
     const value: Json | undefined = audience?.[part];
     if (!value || typeof value !== "object") continue;
-    const entries: [string, number][] = Array.isArray(value)
-      ? (value as { name: string; share: number }[]).map(({ name, share }) => [name, share])
-      : Object.entries(value as Record<string, number>);
     weight += views;
-    for (const [key, share] of entries) totals.set(key, (totals.get(key) ?? 0) + share * views);
+    for (const [key, share] of Object.entries(value as Record<string, number>)) {
+      totals.set(key, (totals.get(key) ?? 0) + share * views);
+    }
   }
   const list = [...totals].map(([key, total]) => ({ key, share: weight ? total / weight : 0 }));
   return list.sort((a, b) =>
     order ? order.indexOf(a.key) - order.indexOf(b.key) : b.share - a.share,
   );
+}
+
+const MAX_CITIES = 8;
+
+export type CityAudience = {
+  rank: number;
+  city: string;
+  /** Estimated viewers: views of each clip times the city's share of its audience. */
+  viewers: number;
+  share: number;
+};
+
+/** P4.13: where the audience is, biggest city first (section 24.4). */
+export function getArtistCities(clips: ClipStats[]): CityAudience[] {
+  const viewers = new Map<string, number>();
+  let total = 0;
+  for (const { audience, views } of clips) {
+    if (!Array.isArray(audience?.cities)) continue;
+    total += views;
+    for (const { name, share } of audience.cities as { name: string; share: number }[]) {
+      const city = cityName(name);
+      viewers.set(city, (viewers.get(city) ?? 0) + views * share);
+    }
+  }
+  return [...viewers]
+    .filter(([, value]) => value > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_CITIES)
+    .map(([city, value], index) => ({
+      rank: index + 1,
+      city,
+      viewers: Math.round(value),
+      share: value / total,
+    }));
 }
 
 /** The middle clip of a list, metric by metric. With one clip: that clip. */
@@ -290,6 +324,7 @@ function summarize(slug: string, campaigns: CampaignData[]) {
   const expected = lifts.reduce((total, { baseline, days }) => total + baseline * days, 0);
   const spend = campaigns.reduce((total, campaign) => total + campaign.spend, 0);
 
+  const cities = getArtistCities(clips);
   const usual = usualClip(clips);
   const ranked = clips
     .filter((clip) => clip.score !== null)
@@ -308,7 +343,7 @@ function summarize(slug: string, campaigns: CampaignData[]) {
     name: campaigns[0].artist_name,
     companyId: campaigns[0].company_id,
     resultLabel: campaigns[0].result_label,
-    campaigns: campaigns.map(({ id, title, code }) => ({ id, title, code })),
+    campaigns: campaigns.map(({ id, title, code, status }) => ({ id, title, code, status })),
     clips: clips.length,
     suspicious: all.length - clips.length,
     views: sum(clips, "views"),
@@ -335,9 +370,10 @@ function summarize(slug: string, campaigns: CampaignData[]) {
     audience: {
       age: split(clips, "age", ["13-17", "18-24", "25-34", "35+"]),
       gender: split(clips, "gender"),
-      cities: split(clips, "cities").slice(0, 5),
+      cities: cities.slice(0, 5).map(({ city, share }) => ({ key: city, share })),
       traffic: split(clips, "traffic"),
     },
+    cities,
     funnel: {
       views: sum(clips, "views"),
       interactions: interactions(clips),
@@ -370,4 +406,87 @@ export async function getArtists(
   return [...new Set(campaigns.map(({ artist_slug }) => artist_slug))]
     .map((slug) => summarize(slug, campaigns.filter(({ artist_slug }) => artist_slug === slug)))
     .filter((artist) => artist.clips > 0 || artist.lift);
+}
+
+const MIN_COMMENTS = 3;
+const MAX_FANS = 10;
+/** Most rows the Data API returns at once. */
+const PAGE = 1000;
+
+export type Fan = {
+  rank: number;
+  platform: Enums<"platform_t">;
+  handle: string;
+  comments: number;
+  /** Different clips they commented on. */
+  clips: number;
+  /** Share of their comments that are positive. */
+  positive: number;
+  /** Comments that quote lyrics or name the artist. */
+  quotes: number;
+  likes: number;
+  lastAt: string | null;
+  score: number;
+};
+
+/** P4.14: the most engaged commenters of an artist (section 24.5). */
+export async function getTopFans(
+  supabase: Client,
+  slug: string,
+  companyId: string | null,
+): Promise<Fan[]> {
+  const fans = new Map<string, Omit<Fan, "rank" | "clips" | "score"> & { clipIds: Set<string> }>();
+  for (let from = 0; ; from += PAGE) {
+    let query = supabase
+      .from("comment_samples")
+      .select(
+        `submission_id, platform, author_handle, comment_likes, sentiment, mentions_artist,
+         quotes_lyrics, created_at, submissions!inner(campaigns!inner(artist_slug, company_id))`,
+      )
+      .eq("submissions.campaigns.artist_slug", slug)
+      .not("author_handle", "is", null)
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (companyId) query = query.eq("submissions.campaigns.company_id", companyId);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+
+    for (const row of data) {
+      const handle = row.author_handle!;
+      const key = `${row.platform} ${handle}`;
+      const fan = fans.get(key) ?? {
+        platform: row.platform,
+        handle,
+        comments: 0,
+        positive: 0,
+        quotes: 0,
+        likes: 0,
+        lastAt: null,
+        clipIds: new Set<string>(),
+      };
+      fan.comments += 1;
+      if (row.sentiment === "positive") fan.positive += 1;
+      if (row.quotes_lyrics || row.mentions_artist) fan.quotes += 1;
+      fan.likes += row.comment_likes;
+      fan.clipIds.add(row.submission_id);
+      if (row.created_at && (!fan.lastAt || row.created_at > fan.lastAt)) fan.lastAt = row.created_at;
+      fans.set(key, fan);
+    }
+    if (data.length < PAGE) break;
+  }
+
+  return [...fans.values()]
+    .filter(({ comments }) => comments >= MIN_COMMENTS)
+    .map(({ clipIds, ...fan }) => {
+      const positive = fan.positive / fan.comments;
+      return {
+        ...fan,
+        positive,
+        clips: clipIds.size,
+        score: (fan.comments + 2 * fan.quotes + clipIds.size) * (0.5 + positive),
+      };
+    })
+    .sort((a, b) => b.score - a.score || b.likes - a.likes || a.handle.localeCompare(b.handle))
+    .slice(0, MAX_FANS)
+    .map((fan, index) => ({ rank: index + 1, ...fan }));
 }

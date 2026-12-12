@@ -29,7 +29,8 @@ type Persona = {
   baseline: number;
   age: Record<string, number>;
   women: number;
-  cities: string[];
+  /** Share of the audience, section 24.6. The rest is in other cities. */
+  cities: Record<string, number>;
   captions: string[];
   comments: string[];
 };
@@ -54,7 +55,10 @@ const PERSONAS: Persona[] = [
     baseline: 42_000,
     age: { "13-17": 0.27, "18-24": 0.48, "25-34": 0.17, "35+": 0.08 },
     women: 0.68,
-    cities: ["București", "Cluj-Napoca", "Iași", "Timișoara", "Brașov"],
+    cities: {
+      București: 0.31, "Cluj-Napoca": 0.15, Iași: 0.12, Timișoara: 0.08,
+      Brașov: 0.07, Constanța: 0.06, Sibiu: 0.04, Oradea: 0.03,
+    },
     captions: [
       "NOVA și frigiderul care a scris o piesă", "Când NOVA uită versurile la propriul concert",
       "Ce mănâncă NOVA înainte de concert", "NOVA râde de prima ei piesă",
@@ -89,7 +93,10 @@ const PERSONAS: Persona[] = [
     baseline: 31_000,
     age: { "13-17": 0.26, "18-24": 0.52, "25-34": 0.16, "35+": 0.06 },
     women: 0.29,
-    cities: ["București", "Constanța", "Craiova", "Galați", "Ploiești"],
+    cities: {
+      București: 0.34, Constanța: 0.13, Craiova: 0.11, Ploiești: 0.08,
+      Galați: 0.07, Pitești: 0.05, Bacău: 0.04, Buzău: 0.03,
+    },
     captions: [
       "Radu K: betonul nu plânge", "Replica lui Radu K care a spart sala", "Radu K, freestyle la 2 noaptea",
       "Radu K despre cartier", "„Am crescut pe beton” — Radu K", "Radu K intră pe beat fără repetiție",
@@ -121,7 +128,10 @@ const PERSONAS: Persona[] = [
     baseline: 18_000,
     age: { "13-17": 0.05, "18-24": 0.22, "25-34": 0.41, "35+": 0.32 },
     women: 0.63,
-    cities: ["București", "Timișoara", "Brașov", "Sibiu", "Oradea"],
+    cities: {
+      București: 0.27, Timișoara: 0.13, Brașov: 0.11, "Cluj-Napoca": 0.1,
+      Sibiu: 0.07, Iași: 0.06, "Târgu Mureș": 0.05, Arad: 0.04,
+    },
     captions: [
       "Scrisoarea pe care Ilinca Dor nu a trimis-o", "Ilinca Dor despre bunica ei", "Cum s-a născut „Scrisori”",
       "Ilinca Dor, vocea tremură la final", "Ce ai scrie cuiva care nu mai e?", "Ilinca Dor citește prima scrisoare",
@@ -141,6 +151,14 @@ const CLIPS = 80;
 /** The clip with bought views. */
 const FAKE = 7;
 const COMMENTS = 150;
+/** Commenters per artist. The first ones write a third of the comments. */
+const FANS = 60;
+const TOP_FANS = 10;
+/** Invented. "demo" in the handle keeps it apart from real accounts. */
+const HANDLES = [
+  "pisica.dj", "luna.pe.bloc", "casti.rosii", "refren.pierdut", "lift.blocat",
+  "cafea.rece", "randul.intai", "nor.de.vara", "tramvai.gol", "ceai.si.bass",
+];
 /** Clips per place in a ranking of 6, 5, 4 or 3 options. */
 const SPREAD: Record<number, number[]> = {
   6: [22, 17, 15, 13, 9, 4],
@@ -175,7 +193,7 @@ const NEUTRAL = [
   "mai bună era prima piesă", "când e concertul?", "e prea tristă pentru mine azi",
 ];
 const ABOUT_ARTIST = /nova|\b(ea|el|lui|ta|te|vii)\b|ador/i;
-const LYRICS = /miez|betonul|am crescut pe beton/i;
+const LYRICS = /miez|betonul|am crescut pe beton|scrisor/i;
 
 /** Share of clips approved on the first try, by clipper. */
 const FIRST_PASS = [0.95, 0.7, 0.85, 0.6, 0.9, 0.75, 0.5, 0.98, 0.8, 0.65, 0.9, 0.4];
@@ -216,6 +234,7 @@ export async function cleanDemo(): Promise<void> {
     );
   }
   await write(() => db.from("clipper_achievements").delete().in("clipper_id", CLIPPERS));
+  await write(() => db.from("fan_invites").delete().in("campaign_id", CAMPAIGNS));
   for (const persona of PERSONAS) {
     // Metrics, audience, comments and scores go with them.
     await write(() => db.from("submissions").delete().in("id", clipIds(persona)));
@@ -318,9 +337,9 @@ async function loadCampaign(persona: Persona) {
         submission_id: clipId(persona, i),
         age: persona.age,
         gender: { f: persona.women, m: Math.round((1 - persona.women) * 100) / 100 },
-        cities: persona.cities.map((name, rank) => ({
+        cities: Object.entries(persona.cities).map(([name, share]) => ({
           name,
-          share: Math.round([0.31, 0.14, 0.11, 0.07, 0.05][rank] * noise() * 100) / 100,
+          share: Math.round(share * noise() * 1000) / 1000,
         })),
         traffic: { for_you: 0.78, following: 0.09, search: 0.06, profile: 0.05, other: 0.02 },
         retention,
@@ -338,12 +357,26 @@ async function loadCampaign(persona: Persona) {
       is_baseline: campaignDay < 0,
     };
   });
-  const comments = Array.from({ length: COMMENTS }, () => {
-    const { submission } = clips[Math.floor(random() * CLIPS)];
-    const body = persona.comments[Math.floor(random() * persona.comments.length)];
+  const one = <T>(list: T[]): T => list[Math.floor(random() * list.length)];
+  const happy = persona.comments.filter((body) => ![...NEGATIVE, ...NEUTRAL].includes(body));
+  const aboutArtist = happy.filter((body) => ABOUT_ARTIST.test(body) || LYRICS.test(body));
+  const comments = Array.from({ length: COMMENTS }, (_, i) => {
+    const top = i < COMMENTS / 3;
+    // Steep among the top fans too: the first one writes the most.
+    const fan = top
+      ? Math.floor(TOP_FANS * random() ** 1.4)
+      : TOP_FANS + Math.floor(random() * (FANS - TOP_FANS));
+    // An account lives on one platform, so it comments only on clips from there.
+    const platform = persona.platforms[fan % persona.platforms.length];
+    const { submission } = one(clips.filter((clip) => clip.submission.platform === platform));
+    const body = one(!top || random() < 0.1 ? persona.comments : random() < 0.5 ? aboutArtist : happy);
+    const posted = Date.parse(submission.created_at);
     return {
       submission_id: submission.id,
-      platform: submission.platform,
+      platform,
+      author_handle: `@${HANDLES[(fan + 3 * Number(persona.code)) % HANDLES.length]}.demo${persona.code}${Math.floor(fan / HANDLES.length)}`,
+      comment_likes: Math.floor((top ? 60 : 15) * random() ** 2),
+      created_at: new Date(posted + random() * (now - posted)).toISOString(),
       body,
       // Labelled here, so a reset does not keep the worker busy.
       sentiment: NEGATIVE.includes(body)
