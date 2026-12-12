@@ -92,7 +92,8 @@ async function callClaude(
     throw new JobError("Claude nu este conectat pe laptopul cu workerul. Rulează claude, apoi /login.");
   }
   if (/\blimit\b/i.test(reason)) {
-    throw new JobError(`Abonamentul Claude a ajuns la limită. Încearcă mai târziu. (${reason})`);
+    console.error(`  ${reason}`);
+    throw new JobError("Abonamentul Claude a ajuns la limită. Încearcă mai târziu.");
   }
   throw new Error(`Claude failed (${code}): ${reason}`);
 }

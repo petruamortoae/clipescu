@@ -35,16 +35,18 @@ export default async function JobsPage() {
       seconds: start !== null && end !== null ? Math.max(0, end - start) / 1000 : null,
     };
   });
+  const busy = running.data?.some((job) => now - (ms(job.started_at) ?? now) < WORKER_GONE_MS);
   const asleep =
-    !running.data?.some((job) => now - (ms(job.started_at) ?? now) < WORKER_GONE_MS) &&
-    Boolean(queued.data?.some((job) => now - (ms(job.created_at) ?? now) > WORKER_ASLEEP_MS));
+    !busy &&
+    (Boolean(running.data?.length) ||
+      Boolean(queued.data?.some((job) => now - (ms(job.created_at) ?? now) > WORKER_ASLEEP_MS)));
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8">
       <PageHeader title="Joburi" description={`Ultimele ${LIMIT}, cele mai noi sus. Se actualizează singure.`} />
       {asleep && (
         <p role="status" className="rounded-card border border-warn/40 bg-warn/10 p-4">
-          Sunt joburi în coadă, dar nu le ia nimeni. Pornește worker-ul pe laptop:{" "}
+          Sunt joburi neterminate, dar nu lucrează nimeni la ele. Pornește worker-ul pe laptop:{" "}
           <code className="font-medium">npm run worker</code>
         </p>
       )}

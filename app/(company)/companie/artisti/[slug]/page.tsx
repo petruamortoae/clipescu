@@ -10,7 +10,7 @@ import {
 } from "@/lib/analytics/aggregate";
 import { parseInsights } from "@/lib/analytics/insights";
 import {
-  clipCount, count, NOT_ENOUGH, percent, PLATFORMS, resultLabel, ron, signed, TRAFFIC,
+  clipCount, count, countOf, NOT_ENOUGH, percent, PLATFORMS, resultLabel, ron, signed, TRAFFIC,
 } from "@/lib/analytics/labels";
 import { cn } from "@/lib/utils";
 import { Block, DemoNote } from "../../_components/block";
@@ -79,7 +79,7 @@ export default async function ArtistPage({ params }: PageProps<"/companie/artist
                 label={group.label}
                 note={clipCount(group.clips)}
                 share={group.rates?.skip ?? null}
-                best={index === 0}
+                best={index === 0 && group.rates?.skip != null}
               />
             ))}
           </ul>
@@ -141,7 +141,9 @@ export default async function ArtistPage({ params }: PageProps<"/companie/artist
                 <Card className="flex-1">
                   <div className="flex items-start justify-between gap-3">
                     <h3 className="text-lg font-semibold">{theme.title}</h3>
-                    <Badge variant="accent">{theme.count} comentarii</Badge>
+                    <Badge variant="accent">
+                      {theme.count === 1 ? "1 comentariu" : countOf(theme.count, "comentarii")}
+                    </Badge>
                   </div>
                   <p className="text-muted">„{theme.example}”</p>
                 </Card>
@@ -149,7 +151,11 @@ export default async function ArtistPage({ params }: PageProps<"/companie/artist
             ))}
           </ul>
         ) : (
-          <p className="text-muted">Temele apar odată cu brief-ul.</p>
+          <p className="text-muted">
+            {insights
+              ? "Prea puține comentarii ca să găsim teme. E nevoie de cel puțin 10."
+              : "Temele apar odată cu brief-ul."}
+          </p>
         )}
       </Block>
 

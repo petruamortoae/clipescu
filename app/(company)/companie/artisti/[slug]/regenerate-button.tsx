@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { createClient } from "@/lib/supabase/client";
+import { listen } from "../../_lib/listen";
 import { regenerateBrief } from "./actions";
 
 /** `writing`: the worker has a brief job for this artist. The page updates when it ends. */
@@ -15,17 +15,17 @@ export function RegenerateButton({ slug, writing }: { slug: string; writing: boo
 
   useEffect(() => {
     if (!writing) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`brief-${slug}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "jobs" }, () =>
-        router.refresh(),
-      )
-      .subscribe();
+    const stop = listen((supabase) =>
+      supabase
+        .channel(`brief-${slug}`)
+        .on("postgres_changes", { event: "UPDATE", schema: "public", table: "jobs" }, () =>
+          router.refresh(),
+        ),
+    );
     const timer = setInterval(() => router.refresh(), 15_000);
     return () => {
       clearInterval(timer);
-      void supabase.removeChannel(channel);
+      stop();
     };
   }, [writing, slug, router]);
 

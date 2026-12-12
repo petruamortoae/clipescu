@@ -58,7 +58,7 @@ export default async function ComparePage() {
           <Table className="text-base">
             <TableHeader>
               <TableRow>
-                <TableHead>
+                <TableHead className="relative">
                   <span className="sr-only">Măsură</span>
                 </TableHead>
                 {artists.map((artist) => (

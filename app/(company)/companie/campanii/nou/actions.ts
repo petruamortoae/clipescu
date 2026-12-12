@@ -3,7 +3,12 @@
 import { z } from "zod";
 import { requireStaff } from "../../_lib/access";
 
-const text = (max: number) => z.string().trim().max(max);
+const text = (max: number, label = "Textul") =>
+  z
+    .string()
+    // A form sends every new line as two characters, the page counts one.
+    .overwrite((value) => value.replace(/\r\n/g, "\n").trim())
+    .max(max, `${label}: maximum ${max} de caractere.`);
 const amount = (label: string, min: number, max: number) =>
   z.coerce
     .number(`${label}: scrie un număr.`)
@@ -14,7 +19,7 @@ const formSchema = z.object({
   title: text(80).min(3, "Scrie un titlu."),
   artist_name: text(60).min(2, "Scrie numele artistului sau al evenimentului."),
   track_title: text(80).transform((value) => value || null),
-  description: text(500).transform((value) => value || null),
+  description: text(500, "Descrierea").transform((value) => value || null),
   result_label: z.enum(["ascultari", "bilete", "vizionari trailer"]),
   budget_ron: amount("Buget", 100, 1_000_000),
   rate_per_1k_ron: amount("Plata la 1.000 de vizualizări", 1, 1000),

@@ -18,6 +18,8 @@ import { UploadPanel } from "./upload-panel";
 const STEPS = ["Transcriere", "Momente", "Tăiere"];
 /** A queued job is normally taken within two seconds. */
 const WORKER_LATE_MS = 20_000;
+/** No job takes this long: the worker stopped in the middle of it. */
+const WORKER_GONE_MS = 10 * 60_000;
 
 const inProgress = (sources: Source[]) =>
   sources.some((source) => ["waiting", "working"].includes(stageOf(source).state));
@@ -105,6 +107,7 @@ function SourceSection({ campaignId, source, number, onRetried }: SourceSectionP
           </Button>
         )}
         {stage.state === "waiting" && <Waiting key={source.job?.id} since={source.job?.created_at} />}
+        {stage.state === "working" && <Stuck key={source.job?.id} since={source.job?.started_at} />}
         {stage.state === "failed" && <Failed source={source} onRetried={onRetried} />}
       </div>
 
@@ -133,6 +136,7 @@ function Waiting({ since }: { since?: string | null }) {
         .from("jobs")
         .select("id")
         .eq("status", "running")
+        .gte("started_at", new Date(Date.now() - WORKER_GONE_MS).toISOString())
         .limit(1);
       if (left) return;
       if (!error) setReason(data.length > 0 ? "busy" : "offline");
@@ -155,6 +159,23 @@ function Waiting({ since }: { since?: string | null }) {
           offline: "Încă în coadă. Verifică dacă workerul rulează pe laptop: npm run worker.",
         }[reason]
       }
+    </p>
+  );
+}
+
+/** Shown when a job runs for much too long. A restarted worker takes it up again. */
+function Stuck({ since }: { since?: string | null }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!since) return;
+    const left = Date.parse(since) + WORKER_GONE_MS - Date.now();
+    const timer = setTimeout(() => setLate(true), Math.max(0, left));
+    return () => clearTimeout(timer);
+  }, [since]);
+  if (!late) return null;
+  return (
+    <p className="text-sm text-warn">
+      Durează neobișnuit de mult. Verifică dacă workerul rulează pe laptop: npm run worker.
     </p>
   );
 }
