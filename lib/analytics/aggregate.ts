@@ -110,10 +110,11 @@ async function loadCampaigns(
         score: row.scores && row.scores.total !== null ? Number(row.scores.total) : null,
         suspicious,
         earned: suspicious ? 0 : earnings(views, campaign),
+        /** Null while the campaign has no results to share out. */
         estimated:
-          lift && !suspicious && verifiedViews
-            ? (Math.max(0, lift.value) * views) / verifiedViews
-            : 0,
+          lift && verifiedViews
+            ? suspicious ? 0 : (Math.max(0, lift.value) * views) / verifiedViews
+            : null,
       };
     });
     const spend = Math.min(
@@ -138,8 +139,7 @@ export async function getCampaignAnalytics(
 }
 
 type Countable =
-  | "views" | "likes" | "comments" | "shares" | "saves" | "sends" | "follows" | "soundClicks"
-  | "estimated";
+  | "views" | "likes" | "comments" | "shares" | "saves" | "sends" | "follows" | "soundClicks";
 const sum = (clips: ClipStats[], key: Countable) =>
   clips.reduce((total, clip) => total + clip[key], 0);
 
@@ -170,8 +170,8 @@ function ratesOf(clips: ClipStats[]) {
     sendRate: perView(sum(clips, "sends")),
     engagement: perView(interactions(clips)),
     followsPer1000: perView(sum(clips, "follows") * 1000),
-    /** Average per clip, so groups of different sizes compare. */
-    estimated: clips.length ? sum(clips, "estimated") / clips.length : null,
+    /** The usual clip: one clip that takes off live must not turn its whole group into the best. */
+    estimated: median(clips.map((clip) => clip.estimated)),
   };
 }
 export type Rates = ReturnType<typeof ratesOf>;
@@ -190,7 +190,8 @@ function groupBy(
   keyOf: (clip: ClipStats) => string | null,
 ): Group[] {
   return options.map(([key, label]) => {
-    const own = clips.filter((clip) => keyOf(clip) === key);
+    // A clip without views yet says nothing, so it does not count towards the minimum.
+    const own = clips.filter((clip) => clip.views > 0 && keyOf(clip) === key);
     return { key, label, clips: own.length, rates: own.length >= MIN_GROUP ? ratesOf(own) : null };
   });
 }

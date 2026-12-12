@@ -112,7 +112,7 @@ export default async function ScorePage({ params }: PageProps<"/companie/campani
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{count(clip.views)}</TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {lift && !clip.suspicious ? count(clip.estimated) : "–"}
+                  {clip.estimated !== null && !clip.suspicious ? count(clip.estimated) : "–"}
                 </TableCell>
                 <TableCell className="text-right whitespace-nowrap tabular-nums">
                   {clip.suspicious ? (

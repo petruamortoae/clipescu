@@ -124,12 +124,15 @@ export async function writeInsights(
     askJson(
       `You are the content strategist of a Romanian record label, festival or film studio. From the numbers of one artist's clips you write the brief for the next campaign.
 
-- Exactly 5 points, in this order: what to cut (moment type), how to open (hook), how long, where and when to post (platform and hours), what to avoid.
+- Exactly 5 points, in this order: which moments to use (moment type), how to open (hook), how long, where and when to post (platform and hours), what to avoid.
 - Use only the numbers you get. A group that is missing has too little data: do not mention it and do not guess.
 - Weigh what matters for results: completion, share rate, follows and estimated results, not one number alone.
-- Estimated results are estimates: say "estimat". In Romanian: completion is "cât văd oamenii din clip", share is "distribuiri", follows is "urmăritori noi".
+- Estimated results are estimates: say "estimat", and name the result as given in "result", never "rezultate".
+- Write full sentences the way people speak. Completion: "oamenii văd în medie 60% din clip". Opening: "doar 28% pleacă în primele 3 secunde". Shares: "3% îl distribuie". Follows: "aduce 4,5 urmăritori noi la 1.000 de vizualizări".
+- Two numbers per point at most: the one that proves it and the one it is compared with. No decimals from 10 up.
+- Titles are instructions: "Fă clipuri cu momente amuzante". Never "Taie", it reads as "remove".
 - line is one sentence in this style: "La NOVA merg clipurile amuzante de 15 până la 20 de secunde pe TikTok."
-- Romanian with diacritics, informal, concrete, no marketing words. Numbers as in Romanian: "62%", "2,4%".`,
+- Romanian with diacritics, informal, concrete, no marketing words. Numbers as in Romanian: "62%", "2,4%", "2.517".`,
       JSON.stringify(numbers),
       briefSchema,
       { effort: "medium", timeoutMs: 180_000 },

@@ -14,6 +14,9 @@ import { companyScope, requireStaff } from "../_lib/access";
 
 export const metadata: Metadata = { title: "Analytics" };
 
+/** On a phone the table scrolls sideways. The names of the rows stay. */
+const STICKY = "sticky left-0 z-10 bg-bg transition-colors group-hover:bg-surface";
+
 const ROWS: {
   label: string;
   value: (artist: ArtistAnalytics) => number | null;
@@ -25,6 +28,7 @@ const ROWS: {
   { label: "Pleacă în 3 secunde", value: (a) => a.rates.skip, format: (v) => percent(v), lowIsGood: true },
   { label: "Distribuiri", value: (a) => a.rates.shareRate, format: (v) => percent(v, 1) },
   { label: "Urmăritori noi la 1.000 de vizualizări", value: (a) => a.rates.followsPer1000, format: (v) => count(v, 1) },
+  { label: "Trimise unui prieten", value: (a) => a.rates.sendRate, format: (v) => percent(v, 1) },
   {
     label: "Creștere față de o zi obișnuită",
     value: (a) => a.lift?.percent ?? null,
@@ -58,7 +62,7 @@ export default async function ComparePage() {
           <Table className="text-base">
             <TableHeader>
               <TableRow>
-                <TableHead className="relative">
+                <TableHead className="sticky left-0 z-10 bg-surface">
                   <span className="sr-only">Măsură</span>
                 </TableHead>
                 {artists.map((artist) => (
@@ -76,10 +80,12 @@ export default async function ComparePage() {
             <TableBody>
               {ROWS.map(({ label, value, format, lowIsGood }) => {
                 const known = artists.map(value).filter((one) => one !== null);
+                // Two artists with the same number on the screen share the first place.
+                const sameOnScreen = (a: number, b: number) => format(a, artists[0]) === format(b, artists[0]);
                 const best = lowIsGood ? Math.min(...known) : Math.max(...known);
                 return (
-                  <TableRow key={label}>
-                    <TableCell className="text-muted">{label}</TableCell>
+                  <TableRow key={label} className="group">
+                    <TableCell className={cn(STICKY, "text-muted")}>{label}</TableCell>
                     {artists.map((artist) => {
                       const own = value(artist);
                       return (
@@ -87,7 +93,7 @@ export default async function ComparePage() {
                           key={artist.slug}
                           className={cn(
                             "text-right font-medium whitespace-nowrap tabular-nums",
-                            known.length > 1 && own === best && "font-bold text-primary",
+                            known.length > 1 && own !== null && sameOnScreen(own, best) && "font-bold text-primary",
                           )}
                         >
                           {own === null ? "–" : format(own, artist)}
@@ -97,8 +103,8 @@ export default async function ComparePage() {
                   </TableRow>
                 );
               })}
-              <TableRow>
-                <TableCell className="align-top text-muted">Orașele cu cei mai mulți fani</TableCell>
+              <TableRow className="group">
+                <TableCell className={cn(STICKY, "align-top text-muted")}>Orașele cu cei mai mulți fani</TableCell>
                 {artists.map((artist) => (
                   <TableCell key={artist.slug} className="text-right align-top font-medium">
                     {artist.cities.length === 0

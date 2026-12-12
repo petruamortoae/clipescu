@@ -62,7 +62,7 @@ export default async function ArtistPage({ params }: PageProps<"/companie/artist
         <StatTile label="Vizualizări" value={artist.views} hint="verificate" className="[&_.text-3xl]:text-2xl" />
         <StatTile label="Se vede din clip" value={rates.completion === null ? "–" : percent(rates.completion)} hint="în medie" />
         <StatTile label="Distribuiri" value={rates.shareRate === null ? "–" : percent(rates.shareRate, 1)} hint="din vizualizări" />
-        <StatTile label="Creștere" value={lift ? signed(lift.percent) : "–"} hint={lift ? `${count(lift.value)} ${result} în plus` : "fără rezultate încă"} />
+        <StatTile label="Creștere" value={lift ? signed(lift.percent) : "–"} hint={lift ? `${countOf(lift.value, result)} în plus` : "fără rezultate încă"} />
         <StatTile label="Cost pe rezultat" value={artist.costPerResult === null ? "–" : ron(artist.costPerResult, 2)} hint="estimare" className="[&_.text-3xl]:text-2xl" />
       </section>
 

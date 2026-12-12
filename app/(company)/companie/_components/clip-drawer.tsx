@@ -109,8 +109,8 @@ function Detail({ detail }: { detail: ClipDetail }) {
             <td className="py-2 first-letter:uppercase">
               {resultLabel(detail.resultLabel)} <span className="text-muted">(estimare)</span>
             </td>
-            <td className="py-2 text-right font-medium">{count(own.estimated ?? 0)}</td>
-            <td className="py-2 text-right text-muted">{count(usual.estimated ?? 0)}</td>
+            <td className="py-2 text-right font-medium">{own.estimated === null ? "–" : count(own.estimated)}</td>
+            <td className="py-2 text-right text-muted">{usual.estimated === null ? "–" : count(usual.estimated)}</td>
           </tr>
         </tbody>
       </table>

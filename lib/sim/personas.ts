@@ -10,18 +10,9 @@ export type ClipAttributes = {
   moment_type: string | null; hook_type: string | null; platform: Platform;
   length_s: number | null; posted_hour: number | null;
 };
-// Artist-specific, intentionally fictional handles. A prefix is part of every
-// name, including when a platform displays the handle without its leading @.
-function demoHandles(artist: string) {
-  const motifs = ["luna", "cadru", "nor", "pixel", "ritm", "ecou", "vers", "disc", "vis", "film"];
-  const colors = ["mov", "verde", "roz", "indigo", "auriu", "turcoaz"];
-  return colors.flatMap((_, i) => motifs.map((motif, j) =>
-    "demo_" + artist + "_" + motif + "_" + colors[(i + j) % colors.length]));
-}
-
 export type Persona = {
   code: string; artist: string; track: string; ages: [number, number, number, number]; female: number;
-  cities: [name: string, share: number][]; handles: string[];
+  cities: [name: string, share: number][];
   platforms: Platform[]; hour: number; best: [Moment, Moment]; worst: Moment;
   hook: Hook; length: number; completion: [number, number]; skip: [number, number];
   shares: number; follows: number; sends: number; lift: number;
@@ -34,7 +25,6 @@ export const personas = {
       ["București", .31], ["Cluj-Napoca", .15], ["Iași", .12], ["Timișoara", .08],
       ["Brașov", .07], ["Constanța", .06], ["Sibiu", .04], ["Oradea", .03],
     ],
-    handles: demoHandles("nova"),
     platforms: ["tiktok", "instagram", "youtube"], hour: 2, best: ["funny", "behind_scenes"],
     worst: "story", hook: "reaction", length: 0, completion: [.62, .24], skip: [.28, .58],
     shares: .024, follows: .004, sends: .009, lift: .38,
@@ -45,7 +35,6 @@ export const personas = {
       ["București", .34], ["Constanța", .13], ["Craiova", .11], ["Ploiești", .08],
       ["Galați", .07], ["Pitești", .05], ["Bacău", .04], ["Buzău", .03],
     ],
-    handles: demoHandles("radu"),
     platforms: ["youtube", "tiktok", "instagram"], hour: 3, best: ["quote", "performance"],
     worst: "emotional", hook: "bold_claim", length: 1, completion: [.55, .22], skip: [.31, .60],
     shares: .012, follows: .009, sends: .006, lift: .52,
@@ -56,7 +45,6 @@ export const personas = {
       ["București", .27], ["Timișoara", .13], ["Brașov", .11], ["Cluj-Napoca", .10],
       ["Sibiu", .07], ["Iași", .06], ["Târgu Mureș", .05], ["Arad", .04],
     ],
-    handles: demoHandles("ilinca"),
     platforms: ["instagram", "tiktok", "youtube"], hour: 1, best: ["emotional", "story"],
     worst: "funny", hook: "question", length: 3, completion: [.41, .19], skip: [.35, .55],
     shares: .015, follows: .005, sends: .031, lift: .21,
@@ -123,8 +111,7 @@ export function drawAudience(p: Persona, length = 30, metrics?: { skip_rate: num
   const age = split(p.ages);
   const [f, m] = split([p.female, 1 - p.female]);
   const [for_you, following, search, profile, other] = split([.76, .11, .06, .05, .02]);
-  // Keep the five original random draws so a v1.4 rerun reproduces every
-  // existing clip. Pair the three smaller cities with the opposite variation.
+  // Pair the three smaller cities with the opposite variation.
   // Never normalize these shares: the balance belongs to unlisted cities.
   const factors = Array.from({ length: 5 }, () => noise(random));
   factors.push(2 - factors[0], 2 - factors[1], 2 - factors[2]);

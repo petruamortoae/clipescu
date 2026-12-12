@@ -1,7 +1,7 @@
 -- Clipescu base data (shared PRD section 17). Everything is fictional.
 -- Safe to run more than once. Accounts are created WITHOUT a usable password:
 -- run `npm run seed:passwords` afterwards to set SEED_PASSWORD on all of them.
--- Submissions, metrics, results and comments come from supabase/seed-analytics.ts (Alex).
+-- Submissions, metrics, results and comments come from worker/demo/generate.ts.
 
 -- Companies ------------------------------------------------------------------
 insert into public.companies (id, name, slug, type) values

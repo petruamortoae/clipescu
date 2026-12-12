@@ -1,19 +1,21 @@
 // Fictional numbers for the three artists of Label Demo, after the personas in shared PRD
-// section 22.6: clips, results, comments, and the clippers behind them. For the analytics
-// until supabase/seed-analytics.ts (Alex) exists. Its submissions have ids that start with
-// "da7a", so they can be removed completely. Used by ../demo-data.ts and by /grup/demo.
+// section 22.6: clips, results, comments, and the clippers behind them. The targets are in
+// lib/sim/personas.ts. Its submissions have ids that start with "da7a", so they can be removed completely. Used by ../demo-data.ts and by /grup/demo.
 import { recomputeBatch } from "@/lib/points/batch";
 import { eventId, missionEventId } from "@/lib/points/events";
 import { computePoints, dayString } from "@/lib/points/rules";
 import { settleDays } from "@/lib/points/settle";
 import { isSuspicious } from "@/lib/score/results";
 import { computeScoresForCampaign } from "@/lib/score";
+import { personas, type Persona as Targets } from "@/lib/sim/personas";
 import type { Enums } from "@/types/database";
 import { db, must, write } from "../db";
 
 type Persona = {
   campaign: string;
   code: string;
+  /** The numbers of section 22.6, the same ones that the live simulator follows. */
+  targets: Targets;
   /** Clips of each demo clipper, 80 together. */
   clippers: number[];
   /** Clippers who just started: their clips are the least seen ones. */
@@ -24,19 +26,9 @@ type Persona = {
   lengths: [from: number, to: number][];
   platforms: Enums<"platform_t">[];
   hours: [from: number, to: number][];
-  completion: [best: number, worst: number];
-  skip: [best: number, worst: number];
-  shareRate: number;
-  sendRate: number;
-  followsPer1000: number;
-  lift: number;
   /** Views of the weakest clip. */
   reach: number;
   baseline: number;
-  age: Record<string, number>;
-  women: number;
-  /** Share of the audience, section 24.6. The rest is in other cities. */
-  cities: Record<string, number>;
   captions: string[];
   comments: string[];
 };
@@ -45,6 +37,7 @@ const PERSONAS: Persona[] = [
   {
     campaign: "40000000-0000-4000-8000-000000000001",
     code: "1",
+    targets: personas.nova,
     // Five leaders and seven beginners under the 3,000 view threshold. A guest who scans
     // the QR code has one clip, so they can pass a beginner, but never a leader.
     clippers: [19, 14, 13, 1, 12, 1, 1, 14, 1, 1, 2, 1],
@@ -54,20 +47,8 @@ const PERSONAS: Persona[] = [
     lengths: [[15, 20], [21, 30], [31, 45], [46, 60]],
     platforms: ["tiktok", "instagram", "youtube"],
     hours: [[18, 21], [12, 17], [22, 25], [6, 11]],
-    completion: [0.62, 0.24],
-    skip: [0.28, 0.58],
-    shareRate: 0.024,
-    sendRate: 0.009,
-    followsPer1000: 4,
-    lift: 0.38,
     reach: 760,
     baseline: 42_000,
-    age: { "13-17": 0.27, "18-24": 0.48, "25-34": 0.17, "35+": 0.08 },
-    women: 0.68,
-    cities: {
-      București: 0.31, "Cluj-Napoca": 0.15, Iași: 0.12, Timișoara: 0.08,
-      Brașov: 0.07, Constanța: 0.06, Sibiu: 0.04, Oradea: 0.03,
-    },
     captions: [
       "NOVA și frigiderul care a scris o piesă", "Când NOVA uită versurile la propriul concert",
       "Ce mănâncă NOVA înainte de concert", "NOVA râde de prima ei piesă",
@@ -85,6 +66,7 @@ const PERSONAS: Persona[] = [
   {
     campaign: "40000000-0000-4000-8000-000000000002",
     code: "2",
+    targets: personas["radu-k"],
     // The other five wait for an answer: this campaign needs approval.
     clippers: [14, 13, 12, 12, 11, 10, 8],
     moments: ["quote", "performance", "behind_scenes", "funny", "emotional", "story"],
@@ -92,20 +74,8 @@ const PERSONAS: Persona[] = [
     lengths: [[21, 30], [15, 20], [31, 45], [46, 60]],
     platforms: ["youtube", "tiktok", "instagram"],
     hours: [[22, 25], [18, 21], [12, 17], [6, 11]],
-    completion: [0.55, 0.22],
-    skip: [0.31, 0.6],
-    shareRate: 0.013,
-    sendRate: 0.006,
-    followsPer1000: 9,
-    lift: 0.52,
     reach: 650,
     baseline: 31_000,
-    age: { "13-17": 0.26, "18-24": 0.52, "25-34": 0.16, "35+": 0.06 },
-    women: 0.29,
-    cities: {
-      București: 0.34, Constanța: 0.13, Craiova: 0.11, Ploiești: 0.08,
-      Galați: 0.07, Pitești: 0.05, Bacău: 0.04, Buzău: 0.03,
-    },
     captions: [
       "Radu K: betonul nu plânge", "Replica lui Radu K care a spart sala", "Radu K, freestyle la 2 noaptea",
       "Radu K despre cartier", "„Am crescut pe beton” — Radu K", "Radu K intră pe beat fără repetiție",
@@ -121,26 +91,15 @@ const PERSONAS: Persona[] = [
   {
     campaign: "40000000-0000-4000-8000-000000000003",
     code: "3",
+    targets: personas["ilinca-dor"],
     clippers: [7, 9, 6, 8, 5, 7, 6, 13, 8, 7, 3, 1],
     moments: ["emotional", "story", "performance", "behind_scenes", "funny", "quote"],
     hooks: ["question", "text_teaser", "cold_open", "bold_claim", "reaction"],
     lengths: [[46, 60], [31, 45], [21, 30], [15, 20]],
     platforms: ["instagram", "tiktok", "youtube"],
     hours: [[12, 17], [18, 21], [6, 11], [22, 25]],
-    completion: [0.41, 0.19],
-    skip: [0.35, 0.55],
-    shareRate: 0.011,
-    sendRate: 0.031,
-    followsPer1000: 3,
-    lift: 0.21,
     reach: 480,
     baseline: 18_000,
-    age: { "13-17": 0.05, "18-24": 0.22, "25-34": 0.41, "35+": 0.32 },
-    women: 0.63,
-    cities: {
-      București: 0.27, Timișoara: 0.13, Brașov: 0.11, "Cluj-Napoca": 0.1,
-      Sibiu: 0.07, Iași: 0.06, "Târgu Mureș": 0.05, Arad: 0.04,
-    },
     captions: [
       "Scrisoarea pe care Ilinca Dor nu a trimis-o", "Ilinca Dor despre bunica ei", "Cum s-a născut „Scrisori”",
       "Ilinca Dor, vocea tremură la final", "Ce ai scrie cuiva care nu mai e?", "Ilinca Dor citește prima scrisoare",
@@ -156,6 +115,7 @@ const PERSONAS: Persona[] = [
   },
 ];
 
+const AGES = ["13-17", "18-24", "25-34", "35+"];
 const CLIPS = 80;
 /** The clip with bought views. */
 const FAKE = 7;
@@ -352,6 +312,7 @@ export async function loadDemo(): Promise<void> {
 }
 
 async function loadCampaign(persona: Persona) {
+  const { targets } = persona;
   const random = randomFrom(Number(persona.code) * 1000);
   const noise = (amount = 0.15) => 1 + (random() * 2 - 1) * amount;
   const shuffled = <T>(list: T[]): T[] =>
@@ -364,6 +325,8 @@ async function loadCampaign(persona: Persona) {
   };
   /** 1 for the best place, 0 for the last. */
   const quality = (rank: number, options: number) => 1 - rank / (options - 1);
+  /** The last place that still has enough clips to be shown also gets the worst target. */
+  const contrast = (rank: number, options: number) => Math.max(0, 1 - rank / (options - 2));
   const between = ([best, worst]: [number, number], share: number) => worst + (best - worst) * share;
   const pick = ([from, to]: [number, number]) => from + Math.floor(random() * (to - from + 1));
 
@@ -377,8 +340,8 @@ async function loadCampaign(persona: Persona) {
     const reach =
       0.3 * moment + 0.23 * hook + 0.15 * length + 0.16 * platform + 0.16 * hours;
     const seconds = pick(persona.lengths[places.length[i]]);
-    const completion = between(persona.completion, 0.6 * moment + 0.4 * length) * noise(0.1);
-    const skip = between(persona.skip, hook) * noise(0.08);
+    const completion = between(targets.completion, contrast(places.moment[i], 6)) * (0.74 + 0.44 * length) * noise(0.1);
+    const skip = between(targets.skip, contrast(places.hook[i], 5)) * noise(0.08);
     const views = Math.round(persona.reach * Math.exp(3.3 * reach) * noise(0.3));
     // One clip per artist has bought views.
     const fake = i === FAKE;
@@ -417,10 +380,10 @@ async function loadCampaign(persona: Persona) {
         views: fake ? 48_000 : views,
         likes: per(0.06 * liked),
         comments: per(0.006 * liked),
-        shares: per(persona.shareRate * liked),
+        shares: per(targets.shares * liked),
         saves: per(0.01 * liked),
-        sends: per(persona.sendRate * liked),
-        follows: per((persona.followsPer1000 / 1000) * liked),
+        sends: per(targets.sends * liked),
+        follows: per(targets.follows * liked),
         profile_visits: per(0.012 * liked),
         sound_clicks: per(0.014 * liked),
         avg_watch_s: Math.round(completion * seconds * 10) / 10,
@@ -429,9 +392,9 @@ async function loadCampaign(persona: Persona) {
       },
       audience: {
         submission_id: clipId(persona, i),
-        age: persona.age,
-        gender: { f: persona.women, m: Math.round((1 - persona.women) * 100) / 100 },
-        cities: Object.entries(persona.cities).map(([name, share]) => ({
+        age: Object.fromEntries(AGES.map((age, group) => [age, targets.ages[group]])),
+        gender: { f: targets.female, m: Math.round((1 - targets.female) * 100) / 100 },
+        cities: targets.cities.map(([name, share]) => ({
           name,
           share: Math.round(share * noise() * 1000) / 1000,
         })),
@@ -488,7 +451,7 @@ async function loadCampaign(persona: Persona) {
 
   const results = Array.from({ length: 24 }, (_, i) => {
     const campaignDay = i - 14;
-    const growth = campaignDay < 0 ? 0 : persona.lift * (0.4 + (1.2 * (campaignDay + 0.5)) / 10);
+    const growth = campaignDay < 0 ? 0 : targets.lift * (0.4 + (1.2 * (campaignDay + 0.5)) / 10);
     return {
       campaign_id: persona.campaign,
       day: new Date(now - (23 - i) * 24 * 3600_000).toISOString().slice(0, 10),
@@ -603,13 +566,15 @@ async function loadClippers() {
   // Everybody: the reset also took bonuses from other clippers and from other campaigns.
   await recomputeBatch(db, await must(() => db.from("clipper_stats").select("clipper_id, campaign_id")));
 
-  // The live simulator moves these: one clip of each leader in the first campaign.
+  // The live simulator moves these: one clip of each leader in the first campaign, from the
+  // moments that work for the artist, so the analytics keep their story while views grow.
   // Marked last, so a simulator that still runs cannot touch a half-loaded demo.
   const [live] = PERSONAS;
   const clips = await must(() =>
     db
       .from("submissions")
       .select("id, clipper_id")
+      .in("moment_type", live.moments.slice(0, 2))
       .not("clipper_id", "in", `(${(live.beginners ?? []).map(clipperId).join()})`)
       .in("id", Array.from({ length: CLIPS }, (_, i) => i).filter((i) => i !== FAKE).map((i) => clipId(live, i)))
       .order("id"),
