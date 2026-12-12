@@ -1,20 +1,18 @@
 import "server-only";
 
 import { notFound, redirect } from "next/navigation";
-import { z } from "zod";
-import { lastTierDate } from "@/lib/achievements/tiers";
+import { collectionFor } from "@/lib/achievements/collection";
 import { rows } from "@/lib/points/activity";
 import { dayNumber, dayString, levelProgress, streakMultiplier, streaks } from "@/lib/points/rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { homeForRole } from "@/lib/supabase/roles";
 import { createClient } from "@/lib/supabase/server";
-import { getViewer, rowId } from "../campanii/data";
+import { getSession, rowId } from "../campanii/data";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
 export async function requireClipper() {
-  const db = await createClient();
-  const viewer = await getViewer(db);
+  const { db, viewer } = await getSession();
   if (!viewer) redirect("/login");
   if (viewer.role !== "clipper") redirect(homeForRole(viewer.role));
   return { db, viewer };
@@ -33,15 +31,6 @@ export async function totalsFor(db: Client, id: string) {
   };
 }
 
-async function achievementsFor(db: Client, id: string) {
-  const [all, unlocked] = await Promise.all([
-    db.from("achievements").select("code, title, indicator, sort").order("sort"),
-    db.from("clipper_achievements").select("achievement_code, tier, tier_dates").eq("clipper_id", id).gte("tier", 0),
-  ]);
-  const codes = new Map(rows(unlocked).map((a) => [a.achievement_code, lastTierDate(a)]));
-  return rows(all).map((a) => ({ ...a, unlocked: codes.has(a.code), date: codes.get(a.code) ?? null }));
-}
-
 const labels: Record<string, string> = {
   views: "Vizualizări verificate", first_pass: "Clip aprobat din prima",
   campaign_clip: "Pragul campaniei atins", violation: "Regulă încălcată",
@@ -49,23 +38,12 @@ const labels: Record<string, string> = {
 };
 
 const FEED = 12;
-const bonusPayload = z.object({
-  source: z.string(), points: z.number(), streak: z.number().optional(), mission: z.string().optional(),
-});
-
-/** What plays into the XP bar: rewards written since the last visit, oldest first. */
-function bonusLabel(payload: z.infer<typeof bonusPayload>) {
-  if (payload.source === "streak_bonus") return "Bonus de serie, ziua " + payload.streak;
-  if (payload.source === "mission") return "Misiune · " + (payload.mission ?? "îndeplinită");
-  return labels[payload.source] ?? "Puncte acordate";
-}
-
 export async function dashboardData() {
   const { db, viewer } = await requireClipper();
   const id = viewer.id;
   const today = dayString(new Date());
-  const [totals, achievements, campaigns, members, missions, progress, clips, events, views, claims, settlements, unseen] = await Promise.all([
-    totalsFor(db, id), achievementsFor(db, id),
+  const [totals, achievements, campaigns, members, missions, progress, clips, events, views, claims, settlements] = await Promise.all([
+    totalsFor(db, id), collectionFor(db, id),
     db.from("campaigns").select("id, title, status"),
     db.from("campaign_members").select("campaign_id").eq("clipper_id", id).eq("status", "accepted"),
     db.from("missions").select("id, code, title, description, campaign_id, target, reward_points").order("id"),
@@ -79,8 +57,6 @@ export async function dashboardData() {
     db.from("point_events").select("kind, campaign_id").eq("clipper_id", id).like("kind", "mission:%"),
     db.from("daily_settlements").select("day, streak_length").eq("clipper_id", id)
       .order("day", { ascending: false }).limit(30),
-    db.from("clipper_events").select("id, payload").eq("clipper_id", id).eq("kind", "points").eq("seen", false)
-      .order("created_at").limit(10),
   ]);
   const titles = new Map(rows(campaigns).map((row) => [row.id, row]));
   const joined = new Set(rows(members).map((row) => row.campaign_id));
@@ -101,11 +77,6 @@ export async function dashboardData() {
   return {
     streak: { days, postedToday: posted.includes(dayNumber(new Date())), settled: serie.has(today),
       multiplier: streakMultiplier(days), next: streakMultiplier(days + 1) },
-    bonuses: rows(unseen).flatMap((event) => {
-      const payload = bonusPayload.safeParse(event.payload);
-      return payload.success
-        ? [{ id: event.id, points: payload.data.points, label: bonusLabel(payload.data) }] : [];
-    }),
     viewer, totals, achievements,
     // A finished mission can still be claimed after its campaign ended.
     missions: definitions.map((m) => ({ ...m, claimed: claimed.has(m.campaign_id + "mission:" + m.code) })).filter((m) =>
@@ -142,7 +113,7 @@ export async function profileData(publicId?: string) {
     .eq("clipper_id", id).order("created_at", { ascending: false });
   if (!account) query = query.eq("status", "posted");
   const [totals, achievements, recent, campaigns] = await Promise.all([
-    totalsFor(db, id), achievementsFor(db, id), query.limit(6), db.from("campaigns").select("id, title"),
+    totalsFor(db, id), collectionFor(db, id), query.limit(6), db.from("campaigns").select("id, title"),
   ]);
   const visible = new Map(rows(campaigns).map((c) => [c.id, c.title]));
   return { id, name: identity.data.display_name, totals, achievements,

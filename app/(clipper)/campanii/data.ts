@@ -1,8 +1,10 @@
 import "server-only";
 
+import { cache } from "react";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { every } from "@/lib/points/activity";
 import { median } from "@/lib/points/rules";
 import { rewardTitle } from "../recompense/title";
 import { campaignDay, queuedJobs, verdictChecks } from "./[id]/workflow-server";
@@ -20,6 +22,12 @@ export async function getViewer(db: Client) {
   if (!data) return null;
   return { id: userId, role: data.role, display_name: data.display_name };
 }
+
+/** Who is signed in, read once per request: the header and the page both ask. */
+export const getSession = cache(async () => {
+  const db = await createClient();
+  return { db, viewer: await getViewer(db) };
+});
 
 export type Viewer = Awaited<ReturnType<typeof getViewer>>;
 
@@ -112,21 +120,15 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
   const uploads = submissions?.data ?? [];
   const own = requests?.data ?? [];
   const pending = own.filter((row) => row.status !== "approved" && row.status !== "hidden");
-  const [prompts, reviews, catalog, unlocked] = await Promise.all([
+  const [prompts, reviews, unlocked] = await Promise.all([
     queuedJobs("prompt_clip", pending.filter((row) => row.status !== "failed").map((row) => row.id)),
     queuedJobs("review_submission", uploads.filter((row) =>
       row.status === "uploaded" || row.status === "reviewing").map((row) => row.id)),
-    standings.data.length ? db.from("achievements").select("code, title, indicator, sort").order("sort") : null,
-    standings.data.length ? db.from("clipper_achievements").select("clipper_id, achievement_code").gte("tier", 0)
-      .in("clipper_id", standings.data.map((s) => s.clipper_id)) : null,
+    standings.data.length ? every((from, to) => db.from("clipper_achievements")
+      .select("clipper_id, code:achievement_code, tier").gte("tier", 0)
+      .in("clipper_id", standings.data.map((s) => s.clipper_id))
+      .order("clipper_id").order("achievement_code").range(from, to)) : [],
   ]);
-  if (catalog?.error || unlocked?.error) throw new Error("Nu am putut încărca lista de Achievements.");
-  const awards = new Map<string, Set<string>>();
-  for (const row of unlocked?.data ?? []) {
-    const codes = awards.get(row.clipper_id) ?? new Set<string>();
-    codes.add(row.achievement_code);
-    awards.set(row.clipper_id, codes);
-  }
   const { start, end } = campaignDay();
   const dayStart = Date.parse(start);
   const dayEnd = Date.parse(end);
@@ -162,7 +164,7 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
       clean: Boolean(clip.path_clean),
     })),
     standings: standings.data.map((row) => ({
-      ...row, achievements: (catalog?.data ?? []).filter((a) => awards.get(row.clipper_id)?.has(a.code)),
+      ...row, achievements: unlocked.filter((award) => award.clipper_id === row.clipper_id),
     })),
     status: membership?.data?.status ?? null,
     submissions: uploads.map(({ verdict, ...row }) => ({

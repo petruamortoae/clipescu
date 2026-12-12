@@ -2,6 +2,7 @@
 
 import { AchievementIcon } from "@/components/ui/achievement-icon";
 import { Badge } from "@/components/ui/badge";
+import { CATALOGUE, isTrophy, TIERS } from "@/lib/achievements/catalogue";
 import { count, countOf, percent, PLATFORMS } from "@/lib/analytics/labels";
 import { loadClipperProfile, type ClipperProfile } from "../_lib/clipper-profile";
 import { DetailLink } from "./detail-drawer";
@@ -73,12 +74,12 @@ function Profile({ profile }: { profile: ClipperProfile }) {
           <p className="text-sm text-muted">Niciunul deblocat încă.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-border">
-            {profile.achievements.map(({ unlockedAt, ...achievement }) => (
-              <li key={achievement.code} className="flex items-center gap-3 py-3">
-                <AchievementIcon achievement={achievement} unlocked />
+            {profile.achievements.map(({ code, tier, unlockedAt }) => isTrophy(code) && (
+              <li key={code} className="flex items-center gap-3 py-3">
+                <AchievementIcon code={code} tier={tier} plain className="size-12" />
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{achievement.title}</p>
-                  <p className="text-sm text-muted">{achievement.indicator}</p>
+                  <p className="font-medium">{CATALOGUE[code].title}</p>
+                  <p className="text-sm font-medium" style={{ color: TIERS[tier].color }}>{TIERS[tier].name}</p>
                 </div>
                 {unlockedAt && (
                   <time dateTime={unlockedAt} className="shrink-0 text-sm text-muted">

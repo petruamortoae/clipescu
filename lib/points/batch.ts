@@ -1,4 +1,5 @@
 import type { Tables } from "@/types/database";
+import { checkAchievements } from "../achievements/award";
 import { missionProgress } from "../missions/update";
 import { buildActivity, rankIn, rows, type Activity, type Admin } from "./activity";
 import { clipEventPlan } from "./events";
@@ -117,9 +118,13 @@ export async function recomputeBatch(db: Admin, changed: Pair[]) {
   ]);
   for (const write of writes) if (write?.error) throw write.error;
   // The total and the level come from the saved events, also those written since the read above.
-  const { error } = await db.rpc("save_clipper_stats", {
-    p_rows: pending.map(({ stats }) => ({ ...stats, streak_days: activity.get(stats.clipper_id)!.streak.current })),
-    p_levels: [...levels],
-  });
+  // The trophies need only the clips and the final ranks, so they do not wait for it.
+  const [{ error }] = await Promise.all([
+    db.rpc("save_clipper_stats", {
+      p_rows: pending.map(({ stats }) => ({ ...stats, streak_days: activity.get(stats.clipper_id)!.streak.current })),
+      p_levels: [...levels],
+    }),
+    checkAchievements(ids, db),
+  ]);
   if (error) throw error;
 }

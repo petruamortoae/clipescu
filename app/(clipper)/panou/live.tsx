@@ -1,23 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Wallet, Eye, Flame, Layers3, Zap } from "lucide-react";
-import { AchievementIcon } from "@/components/ui/achievement-icon";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { StatTile } from "@/components/ui/stat-tile";
 import { toast } from "@/components/ui/toast";
-import { createClient } from "@/lib/supabase/client";
 import { listen } from "@/lib/supabase/listen";
-import { ACHIEVEMENT_MS, achievementIcon, achievementOverlay, achievementTitle, BONUS_MS, bonusLine, celebrate,
-  levelUp, MAX_ANIMATED_ITEMS, missionCheck, missionComplete, pageFade, pointsChip, pointsFlight } from "@/lib/motion/presets";
+import { levelUp, MAX_ANIMATED_ITEMS, missionCheck, missionComplete, pageFade, pointsChip } from "@/lib/motion/presets";
 import { quantity } from "../campanii/campaign-card";
 import type { Dashboard } from "./data";
 import { claimMission, syncReviews } from "./actions";
-
-type Award = Dashboard["achievements"][number];
 
 function useDashboardUpdates(id: string) {
   const router = useRouter();
@@ -54,7 +49,6 @@ function useDashboardUpdates(id: string) {
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "clipper_stats", filter }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "clipper_achievements", filter }, refresh)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "clipper_events", filter }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "campaign_members", filter }, refresh),
     () => void reconcile(null), () => setUnavailable(true));
     const resume = () => { if (!document.hidden) void reconcile(null); };
@@ -71,100 +65,24 @@ function useDashboardUpdates(id: string) {
   return unavailable;
 }
 
-const DOTS = 6;
-
-const onVisibility = (change: () => void) => {
-  document.addEventListener("visibilitychange", change);
-  return () => document.removeEventListener("visibilitychange", change);
-};
-
-/** Plays the saved rewards one after another: the points fly from their tile into the XP bar. */
-function useBonuses(bonuses: Dashboard["bonuses"]) {
-  const router = useRouter();
-  const [current, setCurrent] = useState(bonuses.at(0));
-  const [played, setPlayed] = useState<string[]>([]);
-  const visible = useSyncExternalStore(onVisibility, () => !document.hidden, () => true);
-  // A reward leaves the list once it is seen. The same one can come back after a demo reset.
-  const listed = played.filter((id) => bonuses.some((bonus) => bonus.id === id));
-  if (listed.length !== played.length) setPlayed(listed);
-  const next = bonuses.find(({ id }) => !played.includes(id));
-  if (!current && next) setCurrent(next);
-  useEffect(() => {
-    // It waits for the window, so nobody misses it behind another one.
-    if (!current || !visible) return;
-    const seen = createClient().from("clipper_events").update({ seen: true }).eq("id", current.id).then(() => {});
-    const timer = window.setTimeout(() => {
-      setPlayed((ids) => [...ids, current.id]);
-      setCurrent(undefined);
-      // So that "Back" does not bring the page with rewards that already played.
-      void Promise.resolve(seen).then(() => router.refresh());
-    }, BONUS_MS);
-    return () => window.clearTimeout(timer);
-  }, [current, visible, router]);
-  return visible ? current : undefined;
-}
-
-export function LiveTotals({ id, totals, achievements, bonuses }:
-  Pick<Dashboard, "totals" | "achievements" | "bonuses"> & { id: string }) {
-  const bonus = useBonuses(bonuses);
-  const from = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
-  const [way, setWay] = useState<{ id: string; x: number; y: number } | null>(null);
+export function LiveTotals({ id, totals }: Pick<Dashboard, "totals"> & { id: string }) {
   const offline = useDashboardUpdates(id);
   const reduced = useReducedMotion();
   const { level, points, views, earnings } = totals;
-  const previous = useRef({ achievements, points, rank: level.index });
-  const [awards, setAwards] = useState<Award[]>([]);
+  const previous = useRef(points);
   const [delta, setDelta] = useState(0);
-  const current = awards[0];
 
   useEffect(() => {
-    if (!bonus || reduced) return;
-    const frame = window.requestAnimationFrame(() => {
-      const a = from.current?.getBoundingClientRect();
-      const b = bar.current?.getBoundingClientRect();
-      if (a && b) setWay({ id: bonus.id, x: b.left + b.width / 2 - a.left - 24, y: b.top + b.height / 2 - a.bottom + 24 });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [bonus, reduced]);
-
-  useEffect(() => {
-    const old = previous.current;
-    previous.current = { achievements, points, rank: level.index };
-    const unlocked = achievements.filter((a) => a.unlocked &&
-      !old.achievements.some((item) => item.code === a.code && item.unlocked));
-    if (level.index > old.rank && !unlocked.length) void celebrate();
-    if (points > old.points || unlocked.length) {
-      window.requestAnimationFrame(() => {
-        if (!reduced && points > old.points) setDelta(points - old.points);
-        if (unlocked.length) setAwards((items) => [...items, ...unlocked]);
-      });
-    }
-  }, [points, achievements, level.index, reduced]);
-
-  useEffect(() => {
-    if (!current) return;
-    void celebrate();
-    const dismiss = () => setAwards((items) => items.slice(1));
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") dismiss(); };
-    const timeout = window.setTimeout(dismiss, ACHIEVEMENT_MS);
-    window.addEventListener("keydown", key);
-    return () => {
-      window.clearTimeout(timeout);
-      window.removeEventListener("keydown", key);
-    };
-  }, [current]);
+    const gained = points - previous.current;
+    previous.current = points;
+    if (gained > 0 && !reduced) window.requestAnimationFrame(() => setDelta(gained));
+  }, [points, reduced]);
 
   return (
     <>
       {offline && <p role="status" className="text-sm text-warn">Actualizarea automată este întreruptă. Reîncarcă pagina pentru ultimele rezultate.</p>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div ref={from} className="relative">
-          {bonus && way?.id === bonus.id && Array.from({ length: DOTS }, (_, index) => (
-            <motion.span key={bonus.id + index} aria-hidden custom={{ ...way, index }} variants={pointsFlight}
-              initial="hidden" animate="show"
-              className="pointer-events-none absolute bottom-3 left-4 z-20 size-3 rounded-full bg-primary shadow-[0_0_16px_var(--color-primary)]" />
-          ))}
+        <div data-points-tile className="relative">
           <StatTile className="h-full" label="Puncte totale" value={points} icon={Zap} />
           {delta > 0 && !reduced && <motion.span key={points} aria-hidden initial="hidden" animate="show"
             onAnimationComplete={() => setDelta(0)} variants={pointsChip}
@@ -175,40 +93,11 @@ export function LiveTotals({ id, totals, achievements, bonuses }:
             <motion.span key={level.level} className="inline-block text-primary" variants={reduced ? pageFade : levelUp}
               initial="hidden" animate="show" exit="exit">{level.level === "Platina" ? "Platină" : level.level}</motion.span>
           </AnimatePresence>
-        } hint={
-          <div className="mt-1 space-y-2">
-            <div ref={bar}><Progress aria-label="Progresul nivelului" value={level.percent} /></div>
-            <AnimatePresence mode="wait" initial={false}>
-              {bonus && <motion.p key={bonus.id} role="status" variants={reduced ? pageFade : bonusLine}
-                initial="hidden" animate="show" exit="exit" className="font-semibold text-primary">
-                +{bonus.points.toLocaleString("ro-RO")} {bonus.label}
-              </motion.p>}
-            </AnimatePresence>
-            <p>{level.next ? level.remaining.toLocaleString("ro-RO") + " pct. până la " +
-              (level.next === "Platina" ? "Platină" : level.next) : "Ai atins nivelul maxim."}</p>
-          </div>
-        } />
+        } hint={level.next ? level.remaining.toLocaleString("ro-RO") + " pct. până la " +
+          (level.next === "Platina" ? "Platină" : level.next) : "Ai atins nivelul maxim."} />
         <StatTile label="Câștiguri în lei" value={earnings} decimals={2} hint="Simulat" icon={Wallet} />
         <StatTile label="Vizualizări verificate" value={views} icon={Eye} />
       </div>
-      <AnimatePresence>
-        {current && (
-          <motion.div key={current.code} initial="hidden" animate="show" exit="exit"
-            variants={reduced ? pageFade : achievementOverlay}
-            className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-bg/95 p-6 text-center">
-            <button type="button" className="absolute inset-0 z-10" aria-label={"Închide · " + current.title}
-              onClick={() => setAwards((items) => items.slice(1))} />
-            <motion.span variants={reduced ? pageFade : achievementIcon}>
-              <AchievementIcon achievement={current} className="size-32" />
-            </motion.span>
-            <motion.span variants={reduced ? pageFade : achievementTitle} className="space-y-2" role="status">
-              <span className="block font-semibold text-primary">Achievements · Ai deblocat</span>
-              <strong className="block text-4xl">{current.title}</strong>
-              <span className="block text-muted">{current.indicator}</span>
-            </motion.span>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </>
   );
 }

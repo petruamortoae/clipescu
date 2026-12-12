@@ -11,6 +11,17 @@ export function rows<T>(result: { data: T | null; error: { message: string } | n
   return result.data;
 }
 
+const PAGE = 1000;
+/** All rows of a query, page by page: the API returns at most 1,000 at once. */
+export async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+  const all: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const next = rows(await page(from, from + PAGE - 1));
+    all.push(...next);
+    if (next.length < PAGE) return all;
+  }
+}
+
 // Both the worker and Next.js use this module. Keep it independent of Next's request context.
 function violation(value: unknown) {
   return Array.isArray(value) && value.some((check) =>

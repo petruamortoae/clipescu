@@ -4,6 +4,7 @@ import { eventId } from "../points/events";
 import { dayString, impactBonus, median } from "../points/rules";
 import { computeScoresForCampaign } from "../score";
 import { createAdminClient } from "../supabase/admin";
+import { checkAchievements } from "./award";
 
 /** A simulator tick takes under 2 seconds, and it can run in another process. */
 const LAST_TICK_MS = 2500;
@@ -11,7 +12,7 @@ const LAST_TICK_MS = 2500;
 /**
  * Ends a campaign: impact bonus first, then the final ranks (shared PRD, sections 26.2 and 27.4).
  * Safe to repeat: the bonus has a fixed id, so a run that stopped halfway can be finished.
- * The trophy engine of section 26.2 will run here for every member, once it exists.
+ * At the end every member gets the trophies of the campaign: Top 10, Podium, Campion.
  */
 export async function finalizeCampaign(campaignId: string) {
   const db = createAdminClient();
@@ -77,8 +78,10 @@ export async function finalizeCampaign(campaignId: string) {
       ({ clipper_id, campaign_id, display_name, final_rank }) => ({ clipper_id, campaign_id, display_name, final_rank })));
     if (ranked.error) throw ranked.error;
   }
+  const unlocked = await checkAchievements(final.map((row) => row.clipper_id), db);
   const bonus = new Map(saved.map((row) => [row.clipper_id, row.points]));
   return { title: campaign.title, ranking: final.sort((a, b) => a.final_rank - b.final_rank)
     .map(({ clipper_id, display_name, points, final_rank }) =>
-      ({ name: display_name, points, rank: final_rank, bonus: bonus.get(clipper_id) ?? 0 })) };
+      ({ name: display_name, points, rank: final_rank, bonus: bonus.get(clipper_id) ?? 0,
+        trophies: unlocked.filter((one) => one.clipper_id === clipper_id).map(({ code, tier }) => ({ code, tier })) })) };
 }

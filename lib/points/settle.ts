@@ -1,5 +1,5 @@
 import { createAdminClient } from "../supabase/admin";
-import { rows, type Admin } from "./activity";
+import { every, rows, type Admin } from "./activity";
 import { recomputeBatch } from "./batch";
 import { dayString, streakMultiplier } from "./rules";
 
@@ -29,16 +29,6 @@ export function settlementFor(clipperId: string, day: string, postingDays: Reado
     clipper_id: clipperId, day, base_points, streak_length, multiplier, campaign_id,
     bonus_points: Math.round(base_points * (multiplier - 1)),
   };
-}
-
-const PAGE = 1000;
-async function every<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
-  const all: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const next = rows(await page(from, from + PAGE - 1));
-    all.push(...next);
-    if (next.length < PAGE) return all;
-  }
 }
 
 type Options = { clippers?: string[]; /** For history: the bonuses do not play on the dashboard. */ seen?: boolean };

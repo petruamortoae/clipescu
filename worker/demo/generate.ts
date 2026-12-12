@@ -1,6 +1,7 @@
 // Fictional numbers for the three artists of Label Demo, after the personas in shared PRD
 // section 22.6: clips, results, comments, and the clippers behind them. The targets are in
 // lib/sim/personas.ts. Its submissions have ids that start with "da7a", so they can be removed completely. Used by ../demo-data.ts and by /grup/demo.
+import { CATALOGUE, isTrophy, tierFor, type TrophyCode } from "@/lib/achievements/catalogue";
 import { recomputeBatch } from "@/lib/points/batch";
 import { eventId, missionEventId } from "@/lib/points/events";
 import { computePoints, dayString } from "@/lib/points/rules";
@@ -271,7 +272,7 @@ export async function cleanDemo(): Promise<void> {
     await write(() => db.from(table).delete().in("clipper_id", CLIPPERS));
   }
   await write(() =>
-    db.from("profiles").update({ streak_days: 0, streak_last_day: null }).in("id", CLIPPERS),
+    db.from("profiles").update({ streak_days: 0, streak_last_day: null, og_number: null }).in("id", CLIPPERS),
   );
   for (const table of ["campaign_members", "clipper_stats", "point_events"] as const) {
     await write(() =>
@@ -309,6 +310,50 @@ export async function cleanBriefs(): Promise<void> {
 export async function loadDemo(): Promise<void> {
   for (const persona of PERSONAS) await loadCampaign(persona);
   await loadClippers();
+}
+
+/**
+ * Shared PRD, section 26.6: values from campaigns and months that the demo does not have, by
+ * clipper. The rest is counted from the clips. The leaders of the first campaign (0, 1, 2, 4, 7)
+ * have no rank trophies, so the end of the campaign on stage has something to give them.
+ */
+const PAST: Partial<Record<TrophyCode, number>>[] = [
+  { veteran: 12, "founding-member": 2 },
+  { veteran: 24, "founding-member": 3, jackpot: 7 },
+  { veteran: 15, "founding-member": 6, "multi-artist": 5 },
+  { "top-10": 25, podium: 15, campion: 10, "dark-horse": 10, veteran: 30, "founding-member": 12 },
+  { "da-mai-departe": 5200, "founding-member": 1 },
+  { "top-10": 10, podium: 4, campion: 1, jackpot: 17, "founding-member": 3 },
+  { "top-10": 5, podium: 2, veteran: 36, "founding-member": 9 },
+  { "mana-lui-midas": 3, "multi-artist": 7, veteran: 18 },
+  {},
+  { "top-10": 1 },
+  {},
+  {},
+];
+
+/** Stored trophies with dates in the past. Nothing is left to play at the next sign-in. */
+async function loadTrophies() {
+  const counted = await must(() =>
+    db.from("clipper_achievements").select("clipper_id, achievement_code, value, eligible").in("clipper_id", CLIPPERS),
+  );
+  const trophies = CLIPPERS.flatMap((id, index) =>
+    Object.entries(CATALOGUE).flatMap(([code, { thresholds }], sort) => {
+      const row = counted.find((one) => one.clipper_id === id && one.achievement_code === code);
+      const past = isTrophy(code) ? PAST[index]?.[code] : undefined;
+      if (!row && past === undefined) return [];
+      const value = Math.max(row?.value ?? 0, past ?? 0);
+      const eligible = past !== undefined || row?.eligible === true;
+      const tier = eligible ? tierFor(value, thresholds) : -1;
+      // Counted trophies are days old, the ones from before the demo are months old.
+      const step = past === undefined ? 1.4 : 26;
+      const tier_dates = Object.fromEntries(Array.from({ length: tier + 1 }, (_, reached) =>
+        [reached, new Date(Date.now() - ((tier - reached) * step + 0.4 + (sort % 5) / 2) * DAY).toISOString()]));
+      return [{ clipper_id: id, achievement_code: code, value, eligible, tier, tier_dates }];
+    }),
+  );
+  await write(() => db.from("clipper_achievements").upsert(trophies));
+  await write(() => db.from("clipper_events").delete().eq("kind", "achievement").in("clipper_id", CLIPPERS));
 }
 
 async function loadCampaign(persona: Persona) {
@@ -425,6 +470,12 @@ async function loadCampaign(persona: Persona) {
       submission.posted_at = submission.created_at = new Date(now - back).toISOString();
     });
   }
+
+  // One clip approved at the first try away from 40, which is Epic for Din Prima (section 26.6).
+  // The other one is the ninth clipper, with 9 approved clips: the tenth is Epic for Primul Cut.
+  clips.filter(({ submission }) => submission.clipper_id === clipperId(0)).forEach(({ submission }, i) => {
+    submission.first_pass = persona !== PERSONAS[0] || i > 0;
+  });
 
   // Points as if each clip had its reading on the day it was posted.
   const campaign = await must(() =>
@@ -565,6 +616,8 @@ async function loadClippers() {
   await settleDays(Array.from({ length: 10 }, (_, i) => dayString(now, i - 10)), { clippers: CLIPPERS, seen: true });
   // Everybody: the reset also took bonuses from other clippers and from other campaigns.
   await recomputeBatch(db, await must(() => db.from("clipper_stats").select("clipper_id, campaign_id")));
+
+  await loadTrophies();
 
   // The live simulator moves these: one clip of each leader in the first campaign, from the
   // moments that work for the artist, so the analytics keep their story while views grow.

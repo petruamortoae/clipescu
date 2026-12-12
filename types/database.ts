@@ -1219,6 +1219,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      achievement_rarity: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          code: string
+          share: number
+          tier: number
+        }[]
+      }
       apply_settlements: {
         Args: { p_rows: Json; p_seen?: boolean }
         Returns: number
@@ -1241,6 +1249,15 @@ export type Database = {
           kind: string
           last_at: string
           points: number
+        }[]
+      }
+      save_achievements: {
+        Args: { p_rows: Json }
+        Returns: {
+          clipper_id: string
+          code: string
+          previous_tier: number
+          tier: number
         }[]
       }
       save_clipper_stats: {

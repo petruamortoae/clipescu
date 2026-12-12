@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
-import { rows } from "@/lib/points/activity";
+import { every, rows } from "@/lib/points/activity";
 import { mediaUrl } from "../../(clipper)/campanii/data";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -36,12 +36,9 @@ export async function guestIds(ids: string[]) {
 }
 
 export async function leaderboardAwards(db: Client, ids: string[]) {
-  const [catalog, awards] = await Promise.all([
-    db.from("achievements").select("code, title, indicator, sort").order("sort"),
-    ids.length ? db.from("clipper_achievements").select("clipper_id, achievement_code").gte("tier", 0)
-      .in("clipper_id", ids) : null,
-  ]);
-  return { catalog: rows(catalog), awards: awards ? rows(awards) : [] };
+  if (!ids.length) return [];
+  return every((from, to) => db.from("clipper_achievements").select("clipper_id, code:achievement_code, tier")
+    .gte("tier", 0).in("clipper_id", ids).order("clipper_id").order("achievement_code").range(from, to));
 }
 
 // Only invoked after confirming this campaign is publicly visible. No private

@@ -1,7 +1,6 @@
 import { lastTierDate } from "@/lib/achievements/tiers";
 import { isSuspicious } from "@/lib/score/results";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { Tables } from "@/types/database";
 
 const LEVELS = ["Bronz", "Argint", "Aur", "Platina"];
 /** Bronz is 0. Levels are written by lib/points, one row per campaign. */
@@ -17,7 +16,8 @@ export type ClipperSummary = {
   clips: number;
   /** Share of clips approved on the first try. */
   firstPass: number | null;
-  achievements: (Tables<"achievements"> & { unlockedAt: string | null })[];
+  /** Highest tier first. */
+  achievements: { code: string; tier: number; unlockedAt: string | null }[];
 };
 
 /**
@@ -33,7 +33,7 @@ export async function clipperSummaries(ids: string[]): Promise<ClipperSummary[]>
     db.from("clipper_stats").select("clipper_id, level").in("clipper_id", ids),
     db
       .from("clipper_achievements")
-      .select("clipper_id, tier, tier_dates, achievements(*)")
+      .select("clipper_id, achievement_code, tier, tier_dates")
       .gte("tier", 0)
       .in("clipper_id", ids),
     db
@@ -72,8 +72,8 @@ export async function clipperSummaries(ids: string[]): Promise<ClipperSummary[]>
         : null,
       achievements: unlocked
         .data!.filter((row) => row.clipper_id === id)
-        .map((row) => ({ ...row.achievements, unlockedAt: lastTierDate(row) }))
-        .sort((a, b) => a.sort - b.sort),
+        .map((row) => ({ code: row.achievement_code, tier: row.tier, unlockedAt: lastTierDate(row) }))
+        .sort((a, b) => b.tier - a.tier || a.code.localeCompare(b.code)),
     };
   });
 }

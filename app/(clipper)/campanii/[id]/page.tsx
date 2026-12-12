@@ -2,9 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, TrendingUp } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
-import { createClient } from "@/lib/supabase/server";
 import { CampaignCard } from "../campaign-card";
-import { getCampaignDetails, getCampaigns, getViewer, rowId } from "../data";
+import { getCampaignDetails, getCampaigns, getSession, rowId } from "../data";
 import { CampaignTabs } from "./campaign-tabs";
 import { Membership } from "./membership";
 
@@ -13,8 +12,8 @@ export const metadata = { title: "Campanie" };
 export default async function CampaignPage({ params }: PageProps<"/campanii/[id]">) {
   const { id } = await params;
   if (!rowId.safeParse(id).success) notFound();
-  const db = await createClient();
-  const [[campaign], viewer] = await Promise.all([getCampaigns(db, id), getViewer(db)]);
+  const { db, viewer } = await getSession();
+  const [campaign] = await getCampaigns(db, id);
   if (!campaign) notFound();
   const details = await getCampaignDetails(db, id, viewer);
 

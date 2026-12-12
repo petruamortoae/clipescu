@@ -1,25 +1,27 @@
 import Link from "next/link";
 import { ArrowUpRight, Video } from "lucide-react";
-import { AchievementIcon } from "@/components/ui/achievement-icon";
+import { AchievementGrid } from "@/components/ui/achievement-grid";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { TIERS } from "@/lib/achievements/catalogue";
 import { platforms } from "../campanii/[id]/workflow";
 import { profileData } from "./data";
 
 export async function Profile({ publicId }: { publicId?: string }) {
   const { id, name, totals, achievements, clips } = await profileData(publicId);
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("ro");
-  const count = achievements.filter((a) => a.unlocked).length;
+  const count = achievements.filter(({ tier }) => tier >= 0).length;
+  const best = Math.max(-1, ...achievements.map(({ tier }) => tier));
 
   return (
     <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-8 sm:py-12">
       <PageHeader title={publicId ? "Profil de clipper" : "Profilul meu"} actions={
         <div className="flex flex-wrap gap-2">
-          {!publicId && <Button asChild variant="secondary"><Link href={"/clipper/" + id}>Vezi profilul public</Link></Button>}
-          <Button asChild><Link href={publicId ? "/campanii" : "/panou"}>{publicId ? "Campanii" : "Panoul meu"}</Link></Button>
+          {publicId ? <Button asChild><Link href="/campanii">Campanii</Link></Button>
+            : <Button asChild variant="secondary"><Link href={"/clipper/" + id}>Vezi profilul public</Link></Button>}
         </div>
       } />
       <Card className="flex-row flex-wrap items-center gap-5">
@@ -35,18 +37,8 @@ export async function Profile({ publicId }: { publicId?: string }) {
         </div>
       </Card>
       <section className="space-y-4">
-        <h2 className="text-xl font-bold">Achievements <span className="text-sm text-muted">{count} / {achievements.length}</span></h2>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {achievements.map((a) => (
-            <li key={a.code} className="flex min-w-0 flex-col items-center gap-2 rounded-card wrap-anywhere border border-border bg-surface px-2 py-5 text-center">
-              <AchievementIcon achievement={a} unlocked={a.unlocked} className="size-16" />
-              <strong className={a.unlocked ? "text-text" : "text-muted"}>{a.title}</strong>
-              <p className="text-xs text-muted">{a.unlocked && a.date
-                ? "Deblocat pe " + new Date(a.date).toLocaleDateString("ro-RO", { timeZone: "Europe/Bucharest" })
-                : a.indicator}</p>
-            </li>
-          ))}
-        </ul>
+        <h2 className="text-xl font-bold">Achievements <span className="text-sm text-muted">{count} din {achievements.length}{best >= 0 && " · cea mai înaltă treaptă: " + TIERS[best].name}</span></h2>
+        <AchievementGrid trophies={achievements} />
       </section>
       <section className="space-y-4">
         <h2 className="text-xl font-bold">Clipuri recente</h2>

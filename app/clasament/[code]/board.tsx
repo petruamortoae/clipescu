@@ -105,12 +105,6 @@ export function Board({ campaign, initial, guests, awards, winner, screen, demo,
   const fresh = new Set(newcomers);
   const waiting = newcomers.map((id) => entries.findIndex((r) => r.clipper_id === id)).filter((rank) => rank >= 10);
   const newPlayers = waiting.slice(0, MAX_NEW);
-  const earned = new Map<string, Set<string>>();
-  for (const award of awards.awards) {
-    const codes = earned.get(award.clipper_id) ?? new Set<string>();
-    codes.add(award.achievement_code);
-    earned.set(award.clipper_id, codes);
-  }
 
   useEffect(() => {
     const db = createClient();
@@ -130,7 +124,7 @@ export function Board({ campaign, initial, guests, awards, winner, screen, demo,
       ? "grid min-h-0 flex-1 divide-y divide-border lg:grid-rows-10"
       : "divide-y divide-border rounded-card border border-border bg-surface"}>
       {shown.map((row, i) => {
-        const badges = awards.catalog.filter((a) => earned.get(row.clipper_id)?.has(a.code));
+        const badges = awards.filter((award) => award.clipper_id === row.clipper_id);
         return (
           <motion.li key={row.clipper_id} {...rankRow(i, previous[i] !== row.clipper_id, reduced)}
             className={screen

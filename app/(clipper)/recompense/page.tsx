@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { Gift, Shirt, Ticket, TicketCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -26,8 +24,7 @@ export default async function RewardsPage() {
 
   return (
     <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-8 sm:py-12">
-      <PageHeader title="Recompense" description="Banii sunt plata ta. Recompensele sunt bonusul pentru clipuri bune."
-        actions={<Button asChild variant="secondary"><Link href="/panou">Panoul meu</Link></Button>} />
+      <PageHeader title="Recompense" description="Banii sunt plata ta. Recompensele sunt bonusul pentru clipuri bune." />
       <p className="text-lg font-semibold">
         {totals.level.level === "Platina" ? "Platină" : totals.level.level} · {totals.points.toLocaleString("ro-RO")} pct.
       </p>

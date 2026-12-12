@@ -15,6 +15,14 @@
   --color-warn: #ffb020;
   --color-ok: #2bd67b;
 
+  /* The six trophy tiers (shared PRD, section 26.3). */
+  --color-tier-comun: #c0c6cf;
+  --color-tier-neobisnuit: #c6ff3d;
+  --color-tier-rar: #2d7bff;
+  --color-tier-epic: #7c5cff;
+  --color-tier-legendar: #f5b93a;
+  --color-tier-exclusiv: #e3c6ff; /* text and borders; the surface is .tier-exclusiv */
+
   --radius-card: 16px;
   --radius-pill: 999px;
 
@@ -92,6 +100,10 @@
   }
 }
 @layer components {
+  .tier-exclusiv {
+    background: linear-gradient(100deg, #ff8fb8, #ffe08a, #8affc1, #7ad0ff, #c3a2ff);
+  }
+
   .display-title {
     font-size: clamp(3.25rem, min(15.5vw, 17svh), 10.5rem);
     font-weight: 800;

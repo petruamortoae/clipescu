@@ -15,26 +15,84 @@ export const MAX_ANIMATED_ITEMS = 30;
 /** Numbers counting up on a tile. Used by CountUp. */
 export const COUNT_UP = { duration: 0.4, ease: EASE };
 
+/* Trophies, shared PRD section 26.3. The effects lie over the still drawing: at most 400 ms on a
+   tap, at most 2.5 seconds when a tier is reached. `custom` is one of these two. */
+export const TROPHY_TAP = { duration: 0.36, delay: 0 };
+export const TROPHY_UNLOCK = { duration: 1.5, delay: 0.35 };
+type Timing = { duration: number; delay: number };
+
+/** The parent. It only passes "show" on. */
+export const trophyLayer: Variants = { hidden: {}, show: {} };
+/** Epic: the outline grows and fades, like a wave. */
+export const trophyWave: Variants = {
+  hidden: { opacity: 0, scale: 1 },
+  show: ({ duration, delay, index }: Timing & { index: number }) => ({
+    opacity: [0, 0.75, 0], scale: [1, 1.12, 1.34],
+    transition: { duration: duration * 0.75, delay: delay + index * duration * 0.25, ease: "easeOut" },
+  }),
+};
+/** One pulse of light through the drawing. Strong for Epic. */
+export const trophyGlow: Variants = {
+  hidden: { filter: "brightness(1)" },
+  show: ({ duration, delay, strong }: Timing & { strong?: boolean }) => ({
+    filter: ["brightness(1)", `brightness(${strong ? 1.75 : 1.2})`, "brightness(1)"],
+    transition: { duration, delay, ease: "easeInOut" },
+  }),
+};
+/** Legendar: a ray crosses the metal. */
+export const trophySweep: Variants = {
+  hidden: { x: "-110%" },
+  show: ({ duration, delay }: Timing) => ({
+    x: ["-110%", "230%"], transition: { duration: duration * 0.7, delay, ease: "easeInOut" },
+  }),
+};
+/** Legendar: the sparks it leaves behind. */
+export const trophySpark: Variants = {
+  hidden: { opacity: 0, x: 0, y: 0, scale: 0.4 },
+  show: ({ duration, delay, index, count }: Timing & { index: number; count: number }) => {
+    const angle = (index / count) * 2 * Math.PI + 0.4;
+    const reach = 92 + (index % 3) * 26;
+    return {
+      opacity: [0, 1, 0], x: Math.cos(angle) * reach, y: Math.sin(angle) * reach - 12, scale: [0.4, 1.3, 0.2],
+      transition: { duration: duration * 0.6, delay: delay + duration * (0.2 + 0.4 * (index / count)) * (duration > 1 ? 1 : 0.5), ease: "easeOut" },
+    };
+  },
+};
+/** Exclusiv: the colours turn once around the wheel. */
+export const trophyHue: Variants = {
+  hidden: { filter: "hue-rotate(0deg)" },
+  show: ({ duration, delay }: Timing) => ({
+    filter: ["hue-rotate(0deg)", "hue-rotate(360deg)"], transition: { duration, delay, ease: "easeInOut" },
+  }),
+};
+/** Exclusiv: two copies move apart and come back. */
+export const trophySplit: Variants = {
+  hidden: { opacity: 0, x: 0 },
+  show: ({ duration, delay, side }: Timing & { side: number }) => ({
+    opacity: [0, 0.6, 0], x: [0, side * 18, 0], transition: { duration, delay, ease: "easeInOut" },
+  }),
+};
+export const trophyHalo: Variants = {
+  hidden: { opacity: 0, scale: 0.6, rotate: 0 },
+  show: ({ duration, delay }: Timing) => ({
+    opacity: [0, 0.7, 0], scale: [0.6, 1.05, 1.15], rotate: 120, transition: { duration, delay, ease: "easeInOut" },
+  }),
+};
+
+/** The card around an unlocked trophy turns over and stays. The icon on it does not move. */
+export const trophyCard: Variants = {
+  hidden: { opacity: 0, rotateY: -90, scale: 0.9 },
+  show: { opacity: 1, rotateY: 0, scale: 1, transition: { duration: 0.35, ease: EASE } },
+};
+/** A locked slot that was tapped: one shake. */
+export const trophyLocked: Transition = { duration: 0.3 };
+
 /** Full-screen overlay. Close on tap or after ACHIEVEMENT_MS. */
 export const ACHIEVEMENT_MS = 2500;
 export const achievementOverlay: Variants = {
   hidden: { opacity: 0 },
   show: { opacity: 1, transition: { duration: 0.2, staggerChildren: 0.12, delayChildren: 0.1 } },
   exit: { opacity: 0, transition: { duration: 0.2 } },
-};
-export const achievementIcon: Variants = {
-  hidden: { opacity: 0, scale: 0.2, rotate: -14, filter: "drop-shadow(0 0 0px #c6ff3d)" },
-  show: {
-    opacity: 1,
-    scale: 1,
-    rotate: 0,
-    filter: "drop-shadow(0 0 32px #c6ff3d)",
-    transition: { type: "spring", stiffness: 260, damping: 14 },
-  },
-};
-export const achievementTitle: Variants = {
-  hidden: { opacity: 0, y: 24 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE } },
 };
 
 /** The "+50" chip: floats up from the tile and fades. */
@@ -190,16 +248,21 @@ export function gridEntrance(count: number, reduced: boolean | null) {
   };
 }
 
+/** The XP bar when the points arrive: one short pulse. */
+export const barPulse: Variants = {
+  idle: { scale: 1 },
+  pulse: { scale: [1, 1.06, 1], transition: { duration: 0.3 } },
+};
+
 /** Confetti for achievements and level up. Does nothing with reduced motion. */
-export async function celebrate() {
+export async function celebrate({ colors = ["#c6ff3d", "#7c5cff", "#f5f5f7"], amount = 70 } = {}) {
   if (typeof window === "undefined") return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const { default: confetti } = await import("canvas-confetti");
-  const colors = ["#c6ff3d", "#7c5cff", "#f5f5f7"];
   // Two tall bursts from the sides, like confetti cannons at a show.
   for (const side of [0, 1]) {
     confetti({
-      particleCount: 70,
+      particleCount: amount,
       angle: side ? 120 : 60,
       spread: 60,
       startVelocity: 55,
