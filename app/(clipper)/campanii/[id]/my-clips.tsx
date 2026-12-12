@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { approvedGlow, MAX_ANIMATED_ITEMS, pageFade, reasonOpen, verdictApproved, verdictBadge, verdictRejected } from "@/lib/motion/presets";
-import { RULE_LABELS } from "@/lib/review/rules";
+import { ruleLabel } from "@/lib/review/rules";
 import type { Campaign, CampaignDetails } from "../data";
 import { updateSubmission } from "./actions";
 import { UploadForm } from "./upload-form";
@@ -39,7 +39,7 @@ function ReviewDetails({ row }: { row: Submission }) {
           <TableBody className="max-sm:block">
             {row.checks.map((check) => (
               <TableRow key={check.rule} className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:py-3 max-sm:[&_td]:py-0">
-                <TableCell className="max-sm:font-semibold">{RULE_LABELS[check.rule]}</TableCell>
+                <TableCell className="max-sm:font-semibold">{ruleLabel(check)}</TableCell>
                 <TableCell className={check.pass === null ? "text-muted" : check.pass ? "text-ok" : "text-danger"}>
                   {check.pass === null ? "Neclar" : check.pass ? "Respectată" : "Încălcată"}
                 </TableCell>
@@ -99,7 +99,7 @@ function SubmissionCard({ row, campaignId, unlocked, index, demo }: {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 basis-44">
             <h3 className="font-semibold">
-              {platforms[row.platform]}
+              {platforms[row.platform]}{row.is_original && " · Clip original"}
               {row.created_at && <time className="text-sm font-normal text-muted" dateTime={row.created_at}>
                 {" · " + new Date(row.created_at).toLocaleString("ro-RO", {
                   timeZone: "Europe/Bucharest", dateStyle: "medium", timeStyle: "short",

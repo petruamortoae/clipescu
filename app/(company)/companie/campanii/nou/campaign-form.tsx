@@ -68,6 +68,15 @@ export function CampaignForm() {
         <input type="checkbox" name="requires_approval" className="size-5 accent-primary" />
         Accept eu fiecare clipper înainte să înceapă
       </label>
+      <label className="flex min-h-11 items-start gap-3 sm:col-span-2">
+        <input type="checkbox" name="allows_original" className="mt-0.5 size-5 shrink-0 accent-primary" />
+        <span>
+          Accept și conținut original (UGC)
+          <span className="block text-sm text-muted">
+            Clipperii pot filma propriile videouri cu piesa, nu doar să taie din filmarea ta. Poți lansa și fără filmare.
+          </span>
+        </span>
+      </label>
       <Button type="submit" disabled={pending} className="sm:col-span-2 sm:w-fit">
         {pending ? "Se salvează…" : "Creează campania"}
       </Button>

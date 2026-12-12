@@ -17,7 +17,7 @@ async function campaignAccess(campaignId: string) {
   if (viewer.role !== "clipper") redirect(homeForRole(viewer.role));
 
   const [campaign, member, session] = await Promise.all([
-    db.from("campaigns").select("id, requires_approval, daily_submission_cap")
+    db.from("campaigns").select("id, requires_approval, allows_original, daily_submission_cap")
       .eq("id", campaignId).eq("status", "live").maybeSingle(),
     db.from("campaign_members").select("status")
       .eq("campaign_id", campaignId).eq("clipper_id", viewer.id).maybeSingle(),
@@ -163,17 +163,20 @@ export async function checkUpload(campaignId: string) {
 const finalVideo = z.object({
   campaignId: rowId, fileId: rowId, extension: z.enum(["mp4", "mov"]),
   caption: z.string().trim().min(1), platform: z.enum(["tiktok", "instagram", "youtube"]),
-  libraryClipId: rowId.nullable(),
+  libraryClipId: rowId.nullable(), original: z.boolean(),
 });
 
 export async function submitVideo(input: z.infer<typeof finalVideo>) {
   const parsed = finalVideo.safeParse(input);
   if (!parsed.success) return "Verifică fișierul, descrierea și platforma.";
-  const { campaignId, fileId, extension, caption, platform, libraryClipId } = parsed.data;
+  const { campaignId, fileId, extension, caption, platform, original } = parsed.data;
+  // An original clip does not start from the library.
+  const libraryClipId = original ? null : parsed.data.libraryClipId;
   const access = await campaignAccess(campaignId);
   if (!access || access.member?.status !== "accepted") return locked;
   if (access.guest) return GUEST_MESSAGE;
   const { db, viewer, campaign } = access;
+  if (original && !campaign.allows_original) return "Campania aceasta nu acceptă clipuri originale.";
   const directory = campaignId + "/" + viewer.id;
   const filename = fileId + "." + extension;
   const path = directory + "/" + filename;
@@ -205,7 +208,7 @@ export async function submitVideo(input: z.infer<typeof finalVideo>) {
   // Service role, after the checks above: a direct insert would skip the daily limit.
   const { error } = await createAdminClient().from("submissions").insert({
     id: slot.id, campaign_id: campaignId, clipper_id: viewer.id, storage_path: path,
-    caption, platform, library_clip_id: libraryClipId, status: "uploaded",
+    caption, platform, library_clip_id: libraryClipId, is_original: original, status: "uploaded",
   });
   if (error) return error.code === "23505" ? conflict : "Nu am putut salva clipul. Încearcă din nou.";
   return enqueue(access, "review_submission", slot.id);

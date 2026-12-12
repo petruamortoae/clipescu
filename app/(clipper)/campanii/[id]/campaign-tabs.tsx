@@ -64,7 +64,7 @@ export function CampaignTabs({ campaign, details, demo }: { campaign: Campaign; 
         ))}
       </TabsList>
       <TabsContent value="clips">
-        <Clips campaignId={campaign.id} details={details} />
+        <Clips campaignId={campaign.id} details={details} original={campaign.allows_original} />
       </TabsContent>
       <TabsContent value="rules"><Rules campaign={campaign} /></TabsContent>
       <TabsContent value="ranking"><Standings rows={details.standings} /></TabsContent>

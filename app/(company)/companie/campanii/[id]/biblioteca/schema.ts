@@ -8,6 +8,7 @@ export const campaignSchema = z.object({
   campaignId: z.uuid(),
   points: z.number(points).int(points).min(0, points).max(MAX_POINTS, points),
   requiresApproval: z.boolean(),
+  allowsOriginal: z.boolean(),
   launch: z.boolean(),
 });
 

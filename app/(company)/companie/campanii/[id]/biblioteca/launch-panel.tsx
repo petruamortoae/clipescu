@@ -14,7 +14,7 @@ import { campaignSchema } from "./schema";
 
 export type Campaign = Pick<
   Tables<"campaigns">,
-  "id" | "status" | "campaign_points" | "requires_approval" | "min_views_threshold"
+  "id" | "status" | "campaign_points" | "requires_approval" | "allows_original" | "min_views_threshold"
 >;
 
 /** "1000", "1.000" and "1 000" are the same number here. Anything else is NaN. */
@@ -31,17 +31,21 @@ export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
   const id = useId();
   const [points, setPoints] = useState(String(campaign.campaign_points));
   const [requiresApproval, setRequiresApproval] = useState(campaign.requires_approval);
+  const [allowsOriginal, setAllowsOriginal] = useState(campaign.allows_original);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const live = campaign.status === "live";
   const changed =
-    parsePoints(points) !== campaign.campaign_points || requiresApproval !== campaign.requires_approval;
+    parsePoints(points) !== campaign.campaign_points || requiresApproval !== campaign.requires_approval ||
+    allowsOriginal !== campaign.allows_original;
+  const canLaunch = approved > 0 || allowsOriginal;
 
   function submit() {
     const input = {
       campaignId: campaign.id,
       points: parsePoints(points),
       requiresApproval,
+      allowsOriginal,
       launch: !live,
     };
     const parsed = campaignSchema.safeParse(input);
@@ -65,10 +69,14 @@ export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
         </h2>
         <p className="text-muted">
           {live
-            ? "Clipperii descarcă din bibliotecă doar clipurile aprobate."
-            : approved > 0
+            ? campaign.allows_original
+              ? approved > 0
+                ? "Clipperii taie din bibliotecă sau filmează clipuri originale cu piesa."
+                : "Clipperii filmează clipuri originale cu piesa."
+              : "Clipperii descarcă din bibliotecă doar clipurile aprobate."
+            : canLaunch
               ? "Stabilește recompensa și dă drumul clipperilor."
-              : "Aprobă cel puțin un clip ca să poți lansa."}
+              : "Aprobă cel puțin un clip sau acceptă conținut original ca să poți lansa."}
         </p>
       </div>
       <form
@@ -77,7 +85,7 @@ export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
           event.preventDefault();
           submit();
         }}
-        className="grid items-start gap-6 md:grid-cols-[1fr_1fr_auto]"
+        className="grid items-start gap-6 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto]"
       >
         <div className="flex flex-col gap-2">
           <label htmlFor={`${id}-points`} className="font-medium">
@@ -122,12 +130,33 @@ export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
             <Switch.Thumb className="block size-5 translate-x-1 rounded-pill bg-text transition-transform data-[state=checked]:translate-x-6 data-[state=checked]:bg-on-primary motion-reduce:transition-none" />
           </Switch.Root>
         </div>
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${id}-original`} className="font-medium">
+              Conținut original (UGC)
+            </label>
+            <p id={`${id}-original-help`} className="text-sm text-muted">
+              {allowsOriginal
+                ? "Clipperii pot filma și propriile videouri cu piesa. Le aprobi tu la Verificare."
+                : "Clipperii postează doar clipuri tăiate din filmarea ta."}
+            </p>
+          </div>
+          <Switch.Root
+            id={`${id}-original`}
+            checked={allowsOriginal}
+            onCheckedChange={setAllowsOriginal}
+            aria-describedby={`${id}-original-help`}
+            className="relative h-7 w-12 shrink-0 rounded-pill bg-border transition-colors before:absolute before:-inset-2 data-[state=checked]:bg-primary"
+          >
+            <Switch.Thumb className="block size-5 translate-x-1 rounded-pill bg-text transition-transform data-[state=checked]:translate-x-6 data-[state=checked]:bg-on-primary motion-reduce:transition-none" />
+          </Switch.Root>
+        </div>
         <Button
           type="submit"
           size={live ? "md" : "lg"}
           variant={live ? "secondary" : "primary"}
-          disabled={pending || (live ? !changed : approved === 0)}
-          className="md:mt-8"
+          disabled={pending || (live ? !changed : !canLaunch)}
+          className="xl:mt-8"
         >
           {!live && <Rocket aria-hidden />}
           {live ? (pending ? "Salvez" : "Salvează") : pending ? "Lansez" : "Lansează campania"}

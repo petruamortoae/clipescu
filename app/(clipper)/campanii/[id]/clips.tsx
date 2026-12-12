@@ -72,11 +72,15 @@ function LibraryClip({ clip, campaignId, clipperId, unlocked, index }: {
   );
 }
 
-export function Clips({ campaignId, details }: { campaignId: string; details: CampaignDetails }) {
+export function Clips({ campaignId, details, original }: {
+  campaignId: string; details: CampaignDetails;
+  /** The campaign also takes videos filmed by the clipper. */
+  original: boolean;
+}) {
   const { clips, clipperId, status } = details;
   return (
     <div className="space-y-5">
-      <PromptRequest campaignId={campaignId} details={details} />
+      {(clips.length > 0 || !original) && <PromptRequest campaignId={campaignId} details={details} />}
       {clips.length ? (
         <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {clips.map((clip, index) => (
@@ -84,6 +88,9 @@ export function Clips({ campaignId, details }: { campaignId: string; details: Ca
               unlocked={status === "accepted"} index={index} />
           ))}
         </ul>
+      ) : original ? (
+        <EmptyState icon={Clapperboard} title="Campania acceptă clipuri originale."
+          description="Filmează un clip în care se aude piesa și încarcă-l din fila „Clipurile mele”." />
       ) : <EmptyState icon={Clapperboard} title="Biblioteca se pregătește." />}
     </div>
   );

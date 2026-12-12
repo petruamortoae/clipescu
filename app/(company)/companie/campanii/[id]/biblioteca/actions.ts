@@ -37,20 +37,27 @@ export async function approveAll(input: string): Promise<Result> {
 export async function saveCampaign(input: CampaignInput): Promise<Result> {
   const parsed = campaignSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { campaignId, points, requiresApproval, launch } = parsed.data;
+  const { campaignId, points, requiresApproval, allowsOriginal, launch } = parsed.data;
   const { supabase, campaign } = await requireCampaign(campaignId);
   if (campaign.status === "ended") return { error: "Campania s-a încheiat." };
 
   // Already live: a second click, or a colleague. The settings are still saved.
   const goesLive = launch && campaign.status !== "live";
-  if (goesLive) {
+  // With original clips allowed, the clippers have something to do without a library.
+  if ((goesLive || campaign.status === "live") && !allowsOriginal) {
     const { count, error } = await supabase
       .from("library_clips")
       .select("id", { count: "exact", head: true })
       .eq("campaign_id", campaign.id)
       .eq("status", "approved");
-    if (error) return { error: "Nu am putut lansa campania. Încearcă din nou." };
-    if (!count) return { error: "Aprobă cel puțin un clip înainte de lansare." };
+    if (error) return { error: "Nu am putut salva campania. Încearcă din nou." };
+    if (!count) {
+      return {
+        error: goesLive
+          ? "Aprobă cel puțin un clip înainte de lansare."
+          : "Aprobă cel puțin un clip înainte să oprești conținutul original.",
+      };
+    }
   }
 
   const { data, error } = await supabase
@@ -58,6 +65,7 @@ export async function saveCampaign(input: CampaignInput): Promise<Result> {
     .update({
       campaign_points: points,
       requires_approval: requiresApproval,
+      allows_original: allowsOriginal,
       ...(goesLive && { status: "live" as const }),
     })
     .eq("id", campaign.id)

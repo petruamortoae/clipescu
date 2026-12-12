@@ -39,7 +39,7 @@ export const requireCampaign = cache(async (id: string) => {
   const { data: campaign, error } = await supabase
     .from("campaigns")
     .select(
-      "id, company_id, code, title, artist_name, status, campaign_points, requires_approval, min_views_threshold",
+      "id, company_id, code, title, artist_name, status, campaign_points, requires_approval, allows_original, min_views_threshold",
     )
     .eq("id", id)
     .maybeSingle();

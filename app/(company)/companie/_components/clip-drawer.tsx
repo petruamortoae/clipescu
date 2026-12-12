@@ -8,7 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { VideoCard } from "@/components/ui/video-card";
 import type { Usual } from "@/lib/analytics/aggregate";
 import { count, HOOKS, MOMENTS, percent, PLATFORMS, resultLabel, TRAFFIC } from "@/lib/analytics/labels";
-import { RULE_LABELS } from "@/lib/review/rules";
+import { ruleLabel } from "@/lib/review/rules";
 import { cn } from "@/lib/utils";
 import { clearFlag, loadClipDetail, type AudiencePart, type ClipDetail } from "../_lib/clip-detail";
 import { RetentionChart } from "./charts";
@@ -165,7 +165,7 @@ function Detail({ id: clipId, detail, reload }: { id: string; detail: ClipDetail
         <section className="flex flex-col gap-3">
           <h3 className="font-semibold">Verificarea AI</h3>
           <ul className="flex flex-col gap-2 text-sm">
-            {detail.verdict.map(({ rule, pass, detail: text }) => (
+            {detail.verdict.map(({ rule, pass, detail: text, label }) => (
               <li key={rule} className="flex gap-2">
                 {pass ? (
                   <Check aria-label="Trece" className="size-5 shrink-0 text-ok" />
@@ -175,7 +175,7 @@ function Detail({ id: clipId, detail, reload }: { id: string; detail: ClipDetail
                   <X aria-label="Nu trece" className="size-5 shrink-0 text-danger" />
                 )}
                 <span>
-                  {RULE_LABELS[rule]}: <span className="text-muted">{text}</span>
+                  {ruleLabel({ rule, label })}: <span className="text-muted">{text}</span>
                 </span>
               </li>
             ))}

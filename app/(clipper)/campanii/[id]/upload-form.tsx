@@ -23,6 +23,8 @@ export function UploadForm({ campaign, details }: { campaign: Campaign; details:
   const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
   const [saved, setSaved] = useState(false);
+  // Without a library there is nothing to cut from.
+  const [original, setOriginal] = useState(campaign.allows_original && details.clips.length === 0);
   // A retry after a failed server action can reuse the file already in Storage.
   const uploaded = useRef<{ file: File; id: string } | null>(null);
 
@@ -49,7 +51,7 @@ export function UploadForm({ campaign, details }: { campaign: Campaign; details:
     const file = form.get("file");
     const caption = String(form.get("caption") ?? "").trim();
     const platform = form.get("platform");
-    const libraryClipId = String(form.get("libraryClipId") ?? "") || null;
+    const libraryClipId = original ? null : String(form.get("libraryClipId") ?? "") || null;
     if (!(file instanceof File)) return setMessage(VIDEO_HINT);
     const extension = videoExtension(file.type, file.size);
     if (!extension) return setMessage(VIDEO_HINT);
@@ -75,6 +77,7 @@ export function UploadForm({ campaign, details }: { campaign: Campaign; details:
       setProgress("Se trimite la verificare…");
       const error = await submitVideo({
         campaignId: campaign.id, fileId: uploaded.current.id, extension, caption, platform, libraryClipId,
+        original: original && campaign.allows_original,
       });
       if (error) return setMessage(error);
       uploaded.current = null;
@@ -103,6 +106,23 @@ export function UploadForm({ campaign, details }: { campaign: Campaign; details:
         <Card>
           <form onSubmit={submit} aria-busy={!!progress}>
             <fieldset disabled={!!progress} className="grid min-w-0 gap-4 sm:grid-cols-2">
+              {campaign.allows_original && (
+                <label className="min-w-0 space-y-2 text-sm sm:col-span-2">
+                  <span>Tipul clipului</span>
+                  <select className={selectStyle} value={original ? "original" : "cut"}
+                    onChange={(event) => setOriginal(event.target.value === "original")}>
+                    <option value="cut">Tăiat din materialul campaniei</option>
+                    <option value="original">Conținut original, filmat de mine</option>
+                  </select>
+                  {original && (
+                    <span className="block wrap-anywhere text-muted">
+                      Filmează-te cum vrei: dans, reacție, o poveste. În clip trebuie să se audă
+                      {campaign.track_title ? " piesa „" + campaign.track_title + "”" : " muzica artistului"}.
+                      Echipa campaniei îl aprobă înainte să îl postezi.
+                    </span>
+                  )}
+                </label>
+              )}
               <label className="min-w-0 space-y-2 text-sm sm:col-span-2">
                 <span>Fișier video</span>
                 <Input name="file" type="file" accept="video/mp4,video/quicktime,.mp4,.mov" required
@@ -124,7 +144,7 @@ export function UploadForm({ campaign, details }: { campaign: Campaign; details:
                   {Object.entries(platforms).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
                 </select>
               </label>
-              <label className="min-w-0 space-y-2 text-sm">
+              {!original && <label className="min-w-0 space-y-2 text-sm">
                 <span>Pornește de la (opțional)</span>
                 <select name="libraryClipId" className={selectStyle}>
                   <option value="">Fără clip de pornire</option>
@@ -133,7 +153,7 @@ export function UploadForm({ campaign, details }: { campaign: Campaign; details:
                   ))}
                 </select>
                 <span className="block text-muted">Aici apar clipurile descărcate din acest browser.</span>
-              </label>
+              </label>}
               <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
                 <Button type="submit" className="min-h-12">Trimite la verificare</Button>
                 <Button type="button" className="min-h-12" variant="ghost" onClick={toggle}>Renunță</Button>

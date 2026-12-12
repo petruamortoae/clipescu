@@ -44,6 +44,8 @@ type JudgeInput = {
   clip: Word[];
   /** The part of the source the clip uses. Null when the clip is not from the source. */
   source: { words: Word[]; spans: Span[] } | null;
+  /** UGC: filmed by the clipper with the campaign track playing. */
+  original?: boolean;
 };
 
 const asLines = (words: Word[]) =>
@@ -69,7 +71,9 @@ export async function judge(input: JudgeInput): Promise<VerdictRow[]> {
       `Artist or brand: ${input.artist}${input.track ? `\nTrack: ${input.track}` : ""}`,
       context
         ? `<source>\n${context.map(({ line }) => line).join("\n")}\n</source>\nThe clip uses: ${source.spans.map(([from, to]) => `${from.toFixed(0)}-${to.toFixed(0)}s`).join(", ")}.`
-        : "The clip is not from the source. Answer pass for meaning and judge only banned.",
+        : input.original
+          ? "The clip is an original video filmed by the clipper with the campaign track playing. What is heard is mostly the lyrics of that track, which the company approved: never fail banned for lyrics. Answer pass for meaning. Judge banned only on the caption and on words the clipper clearly speaks, not sings."
+          : "The clip is not from the source. Answer pass for meaning and judge only banned.",
       `<clip>\n${untagged(asLines(clip).map(({ line }) => line).join("\n"))}\n</clip>`,
       `<caption>\n${untagged(input.caption?.trim().slice(0, 2200) ?? "")}\n</caption>`,
     ].join("\n\n"),

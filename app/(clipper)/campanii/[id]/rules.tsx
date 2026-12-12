@@ -13,7 +13,9 @@ export function Rules({ campaign }: { campaign: Campaign }) {
       <Card className="sm:p-6">
         <h2 className="text-xl font-bold">Cele 7 reguli ale clipului</h2>
         <ol className="list-decimal space-y-3 pl-5 leading-relaxed marker:font-bold marker:text-primary">
-          <li>Folosește materialul video din această campanie.</li>
+          <li>{campaign.allows_original
+            ? <>Folosește materialul video din această campanie sau filmează un <strong>clip original</strong> în care se aude {track ? <>piesa „{track}”</> : "muzica artistului"}.</>
+            : "Folosește materialul video din această campanie."}</li>
           <li>Montează clipul pe verticală, cu o durată între 15 și 60 de secunde.</li>
           <li>Menționează în descriere artistul <strong>{artist}</strong>{track ? <> și piesa <strong>„{track}”</strong></> : " și titlul piesei, dacă există"}.</li>
           <li>Adaugă <strong>#ad</strong> sau <strong>#publicitate</strong> în descriere.</li>

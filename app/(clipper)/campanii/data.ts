@@ -42,7 +42,7 @@ export function mediaUrl(db: Client, bucket: "covers" | "clips", path: string | 
 /** The live campaigns. With an id: that one, also after its end, when the page shows the final places. */
 export async function getCampaigns(db: Client, campaignId?: string) {
   let query = db.from("campaigns")
-    .select("id, code, status, company_id, title, artist_name, track_title, description, cover_url, ends_at, rate_per_1k_ron, campaign_points, requires_approval, budget_ron, min_views_threshold, max_paid_views_per_clip, daily_submission_cap")
+    .select("id, code, status, company_id, title, artist_name, track_title, description, cover_url, ends_at, rate_per_1k_ron, campaign_points, requires_approval, allows_original, budget_ron, min_views_threshold, max_paid_views_per_clip, daily_submission_cap")
     .in("status", campaignId ? ["live", "ended"] : ["live"]).order("ends_at", { ascending: true, nullsFirst: false }).order("id");
   if (campaignId) query = query.eq("id", campaignId);
   const { data, error } = await query;
@@ -109,7 +109,7 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
       .eq("campaign_id", id),
     clipper && db.from("campaign_members").select("status")
       .eq("campaign_id", id).eq("clipper_id", clipper.id).maybeSingle(),
-    clipper && db.from("submissions").select("id, caption, status, platform, created_at, verdict, verdict_reason, appealed, post_url")
+    clipper && db.from("submissions").select("id, caption, status, platform, created_at, verdict, verdict_reason, appealed, post_url, is_original")
       .eq("campaign_id", id).eq("clipper_id", clipper.id).order("created_at", { ascending: false }),
     clipper && db.from("library_clips").select("id, prompt, status, pick_reason, created_at, start_s")
       .eq("campaign_id", id).eq("requested_by", clipper.id).eq("origin", "prompt")

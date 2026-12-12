@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "@/components/ui/toast";
 import { VideoCard } from "@/components/ui/video-card";
 import { listItem, verdictApproved, verdictRejected } from "@/lib/motion/presets";
-import { RULE_LABELS, type VerdictRow } from "@/lib/review/rules";
+import { ruleLabel, type VerdictRow } from "@/lib/review/rules";
 import { ClipperLink } from "../_components/clipper-link";
 import { useLiveRefresh } from "../_lib/use-live-refresh";
 import { resolveSubmission, type Decision } from "./actions";
@@ -126,7 +126,7 @@ function ReviewCard({ item, result, onDecided }: ReviewCardProps) {
         src={src}
         poster={item.posterUrl}
         title={item.clipper}
-        subtitle={`${PLATFORMS[item.platform]}, ${time.format(new Date(item.createdAt))}`}
+        subtitle={`${PLATFORMS[item.platform]}${item.original ? ", clip original" : ""}, ${time.format(new Date(item.createdAt))}`}
         className="w-full max-w-60 justify-self-center"
       />
       <div className="flex min-w-0 flex-col gap-5">
@@ -190,7 +190,7 @@ function VerdictLine({ row }: { row: VerdictRow }) {
   return (
     <li className="grid grid-cols-[1.25rem_1fr] gap-x-3 py-2.5 text-sm sm:grid-cols-[1.25rem_12rem_1fr]">
       <Icon aria-label={label} className={`size-5 ${color}`} />
-      <span className="font-medium">{RULE_LABELS[row.rule]}</span>
+      <span className="font-medium">{ruleLabel(row)}</span>
       <span className={`col-start-2 wrap-anywhere sm:col-start-3 ${row.pass ? "text-muted" : ""}`}>
         {row.detail}
       </span>

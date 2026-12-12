@@ -162,6 +162,7 @@ export type Database = {
       }
       campaigns: {
         Row: {
+          allows_original: boolean
           artist_name: string
           artist_slug: string
           budget_ron: number
@@ -187,6 +188,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          allows_original?: boolean
           artist_name: string
           artist_slug?: string
           budget_ron?: number
@@ -211,6 +213,7 @@ export type Database = {
           track_title?: string | null
         }
         Update: {
+          allows_original?: boolean
           artist_name?: string
           artist_slug?: string
           budget_ron?: number
@@ -1133,6 +1136,7 @@ export type Database = {
           flag_cleared_at: string | null
           hook_type: string | null
           id: string
+          is_original: boolean
           is_simulated: boolean
           length_s: number | null
           library_clip_id: string | null
@@ -1158,6 +1162,7 @@ export type Database = {
           flag_cleared_at?: string | null
           hook_type?: string | null
           id?: string
+          is_original?: boolean
           is_simulated?: boolean
           length_s?: number | null
           library_clip_id?: string | null
@@ -1182,6 +1187,7 @@ export type Database = {
           flag_cleared_at?: string | null
           hook_type?: string | null
           id?: string
+          is_original?: boolean
           is_simulated?: boolean
           length_s?: number | null
           library_clip_id?: string | null

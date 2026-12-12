@@ -6,7 +6,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { RULE_LABELS, RULES, type Rule, type VerdictRow } from "@/lib/review/rules";
+import { ruleLabel, RULES, type Rule, type VerdictRow } from "@/lib/review/rules";
 
 type RejectDialogProps = {
   open: boolean;
@@ -46,7 +46,7 @@ export function RejectDialog({ open, onOpenChange, verdict, pending, onReject }:
             >
               {RULES.map((code) => (
                 <option key={code} value={code}>
-                  {RULE_LABELS[code]}
+                  {ruleLabel(verdict.find((row) => row.rule === code) ?? { rule: code })}
                 </option>
               ))}
             </select>

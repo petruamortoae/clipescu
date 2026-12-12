@@ -60,7 +60,9 @@ export function LibraryView({ campaign, initialClips }: LibraryViewProps) {
         <EmptyState
           icon={Film}
           title="Biblioteca e goală."
-          description="Încarcă o filmare, iar clipurile apar aici singure."
+          description={campaign.allows_original
+            ? "Poți lansa și fără filmare: clipperii trimit clipuri originale. Dacă încarci una, clipurile apar aici singure."
+            : "Încarcă o filmare, iar clipurile apar aici singure."}
           action={
             <Button asChild>
               <Link href={`/companie/campanii/${campaign.id}/material`}>Încarcă material</Link>

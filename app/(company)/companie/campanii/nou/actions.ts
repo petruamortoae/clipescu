@@ -27,6 +27,7 @@ const formSchema = z.object({
   daily_submission_cap: amount("Clipuri pe zi", 1, 20).int(),
   campaign_points: amount("Puncte", 0, 10_000).int(),
   requires_approval: z.literal("on").optional().transform(Boolean),
+  allows_original: z.literal("on").optional().transform(Boolean),
 });
 
 const plain = (value: string) =>

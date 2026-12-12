@@ -50,6 +50,9 @@ function Cover({ campaign }: { campaign: Campaign }) {
             <LockKeyhole size={13} aria-hidden /> Cu aprobare
           </Badge>
         )}
+        {campaign.allows_original && (
+          <Badge className="bg-bg/90 px-3 py-1.5">Și conținut original</Badge>
+        )}
       </div>
       <div className="mt-12 min-w-0 wrap-anywhere">
         <p className="text-sm font-medium">{campaign.artist_name}</p>

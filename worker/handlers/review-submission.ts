@@ -7,8 +7,8 @@ import { onSubmissionReviewed } from "@/lib/points/hooks";
 import { judge } from "@/lib/review/judge";
 import { matchWords, MAX_SAME, MIN_MATCH, sameness, type Match } from "@/lib/review/match";
 import {
-  checkAdLabel, checkCredits, checkFormat, decide, MAX_SECONDS, parseVerdict, type Span,
-  type VerdictRow,
+  checkAdLabel, checkCredits, checkFormat, decide, MAX_SECONDS, parseVerdict, TRACK_LABEL,
+  type Span, type VerdictRow,
 } from "@/lib/review/rules";
 import { probe, UnreadableVideo, type MediaInfo } from "@/lib/video/ffmpeg";
 import { clipSegments } from "@/lib/video/segments";
@@ -31,7 +31,7 @@ const loadSubmission = (id: string) =>
     db
       .from("submissions")
       .select(
-        `id, campaign_id, clipper_id, storage_path, caption, status, verdict,
+        `id, campaign_id, clipper_id, storage_path, caption, status, verdict, is_original,
          campaigns(artist_name, track_title),
          library_clips(campaign_id, moment_type, hook_type)`,
       )
@@ -118,12 +118,81 @@ async function review(submission: Submission) {
 
     rows.push(checkFormat(info));
     if (info.duration <= MAX_TRANSCRIBED) {
-      rows.push(...(await checkSpeech(submission, file, info)));
+      rows.push(
+        ...(submission.is_original
+          ? await checkOriginal(submission, file, info)
+          : await checkSpeech(submission, file, info)),
+      );
     }
     return { verdict: parseVerdict(rows), info };
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   }
+}
+
+/** The rule a person of the company decides on an original clip: is the track heard? */
+const originalRow = (artist: string, track: string | null): VerdictRow => ({
+  rule: "from_material",
+  label: TRACK_LABEL,
+  pass: null,
+  detail: track
+    ? `Clip original. Echipa confirmă că se aude piesa „${track}”.`
+    : `Clip original. Echipa confirmă că se aude muzica ${artist}.`,
+});
+
+/**
+ * An original clip (UGC) is filmed by the clipper, so it is not compared with the
+ * campaign material. Nothing here can hear a song, so a person of the company
+ * confirms the track. The AI still reads the speech and the caption for banned content.
+ */
+async function checkOriginal(
+  submission: Submission,
+  file: string,
+  info: MediaInfo,
+): Promise<VerdictRow[]> {
+  const { artist_name: artist, track_title: track } = submission.campaigns;
+  const heard = (pass: boolean | null, detail: string): VerdictRow => ({
+    rule: "from_material", label: TRACK_LABEL, pass, detail,
+  });
+  if (!info.hasAudio) {
+    return [heard(false, "Clipul nu are sunet. Într-un clip original trebuie să se audă piesa campaniei.")];
+  }
+
+  let words: Word[] = [];
+  {
+    try {
+      const names = track ? [artist, track] : [artist];
+      words = (await transcribe(file, names, await campaignLanguage(submission.campaign_id))).words;
+    } catch (error) {
+      if (isStopping()) throw error;
+      console.error("  no transcript:", error);
+    }
+  }
+
+  // The clipper chose "original". A cut from the campaign material does not skip its rules that way.
+  if (words.length >= MIN_WORDS) {
+    const found = await findInSources(submission.campaign_id, words);
+    if (found && found.match.share >= MIN_MATCH) {
+      return [heard(false, "Clipul pare tăiat din filmarea campaniei. Trimite-l ca „Tăiat din materialul campaniei”.")];
+    }
+  }
+
+  const rows: VerdictRow[] = [
+    originalRow(artist, track),
+    { rule: "duplicate", pass: true, detail: "Clip original, nu e tăiat din filmare." },
+    { rule: "meaning", pass: true, detail: "Clip original, fără replici tăiate din filmare." },
+  ];
+  try {
+    const judged = await judge({
+      artist, track, caption: submission.caption, clip: words, source: null, original: true,
+    });
+    // The lyrics are heard as speech. A person watches the clip anyway and decides.
+    rows.push(...judged.filter((row) => row.rule === "banned")
+      .map((row) => (row.pass === false ? { ...row, pass: null } : row)));
+  } catch (error) {
+    console.error("  no answer from OpenAI:", error);
+  }
+  return rows;
 }
 
 /**
@@ -261,7 +330,12 @@ async function checkDuplicate(
  */
 export async function sendToHuman(payload: Json): Promise<void> {
   const { submission_id: id } = submissionPayload.parse(payload);
-  const verdict = parseVerdict(null);
+  const [submission] = await loadSubmission(id);
+  const verdict = parseVerdict(
+    submission?.is_original
+      ? [originalRow(submission.campaigns.artist_name, submission.campaigns.track_title)]
+      : null,
+  );
   await write(
     () =>
       db

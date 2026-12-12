@@ -19,6 +19,12 @@ export const RULE_LABELS: Record<Rule, string> = {
   banned: "Conținut permis",
 };
 
+/** The name of the rule as people see it. */
+export const ruleLabel = (row: { rule: Rule; label?: string }) => row.label ?? RULE_LABELS[row.rule];
+
+/** from_material on an original clip (UGC): the track has to be heard instead. */
+export const TRACK_LABEL = "Piesa campaniei";
+
 /** Seconds of the source video, from-to. */
 export type Span = [start: number, end: number];
 
@@ -27,6 +33,8 @@ const rowSchema = z.object({
   /** null: the AI could not decide, so a person has to. */
   pass: z.boolean().nullable(),
   detail: z.string(),
+  /** Shown instead of the usual name of the rule, for example on an original clip. */
+  label: z.string().optional(),
   /** Only on from_material: the part of the source this clip uses. */
   match: z
     .object({ source_video_id: z.string(), spans: z.array(z.tuple([z.number(), z.number()])) })

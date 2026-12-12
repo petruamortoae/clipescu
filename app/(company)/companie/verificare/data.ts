@@ -12,6 +12,8 @@ export type QueueItem = {
   clipper: string;
   clipperId: string;
   platform: Enums<"platform_t">;
+  /** UGC: filmed by the clipper, not cut from the material. */
+  original: boolean;
   caption: string | null;
   appealed: boolean;
   createdAt: string;
@@ -30,7 +32,7 @@ export async function loadQueue(
   const { data, error } = await supabase
     .from("submissions")
     .select(
-      `id, campaign_id, clipper_id, platform, caption, appealed, created_at, verdict, storage_path,
+      `id, campaign_id, clipper_id, platform, caption, appealed, created_at, verdict, storage_path, is_original,
        campaigns(title), library_clips(thumbnail_path)`,
     )
     .eq("status", "human_review")
@@ -56,6 +58,7 @@ export async function loadQueue(
     clipper: names.get(row.clipper_id) ?? "Clipper",
     clipperId: row.clipper_id,
     platform: row.platform,
+    original: row.is_original,
     caption: row.caption,
     appealed: row.appealed,
     createdAt: row.created_at ?? "",
