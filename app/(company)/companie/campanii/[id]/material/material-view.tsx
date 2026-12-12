@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { ClipGrid, ClipTile, clock } from "../_components/clip-grid";
 import { useLiveClips } from "../_components/use-live-clips";
-import { retrySource, workerBusy } from "./actions";
+import { retrySource, workerBusy, workerPaused } from "./actions";
 import { loadSources, stageOf, type Source } from "./data";
 import { UploadPanel } from "./upload-panel";
 
@@ -19,6 +19,33 @@ const STEPS = ["Transcriere", "Momente", "Tăiere"];
 const WORKER_LATE_MS = 20_000;
 /** No job takes this long: the worker stopped in the middle of it. */
 const WORKER_GONE_MS = 10 * 60_000;
+/** How often the page asks if the worker machine is on, while a video is in work. */
+const WORKER_CHECK_MS = 30_000;
+const PAUSED_MESSAGE =
+  "Prelucrarea e în pauză acum. Materialul tău rămâne în coadă și pornește singur când prelucrarea repornește. Poți închide pagina.";
+
+/** True while the worker machine is off. Asked only while something waits or is in work. */
+function useWorkerPaused(campaignId: string, active: boolean) {
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    let left = false;
+    const check = async () => {
+      // On the server: it checks that the campaign belongs to this company.
+      const answer = await workerPaused(campaignId).catch(() => null);
+      if (!left && answer !== null) setPaused(answer);
+    };
+    void check();
+    const timer = setInterval(check, WORKER_CHECK_MS);
+    return () => {
+      left = true;
+      clearInterval(timer);
+      // The run ended: the next one starts unknown, not with the answer of this one.
+      setPaused(false);
+    };
+  }, [campaignId, active]);
+  return active && paused;
+}
 
 const inProgress = (sources: Source[]) =>
   sources.some((source) => ["waiting", "working"].includes(stageOf(source).state));
@@ -33,6 +60,8 @@ export function MaterialView({ campaignId, initialSources }: MaterialViewProps) 
     loadSources,
     inProgress,
   );
+
+  const paused = useWorkerPaused(campaignId, active);
 
   const wasActive = useRef(active);
   useEffect(() => {
@@ -50,6 +79,7 @@ export function MaterialView({ campaignId, initialSources }: MaterialViewProps) 
           campaignId={campaignId}
           source={source}
           number={sources.length - index}
+          paused={paused}
           onRetried={refresh}
         />
       ))}
@@ -61,10 +91,12 @@ type SourceSectionProps = {
   campaignId: string;
   source: Source;
   number: number;
+  /** The worker machine is off. */
+  paused: boolean;
   onRetried: () => void;
 };
 
-function SourceSection({ campaignId, source, number, onRetried }: SourceSectionProps) {
+function SourceSection({ campaignId, source, number, paused, onRetried }: SourceSectionProps) {
   const stage = stageOf(source);
   const toApprove = source.clips.filter((clip) => clip.status === "ready").length;
   return (
@@ -112,10 +144,13 @@ function SourceSection({ campaignId, source, number, onRetried }: SourceSectionP
             {source.job.error}
           </p>
         )}
-        {stage.state === "waiting" && (
+        {paused && (stage.state === "waiting" || stage.state === "working") && (
+          <p role="status" className="text-sm text-warn">{PAUSED_MESSAGE}</p>
+        )}
+        {!paused && stage.state === "waiting" && (
           <Waiting key={source.job?.id} campaignId={campaignId} since={source.job?.created_at} />
         )}
-        {stage.state === "working" && <Stuck key={source.job?.id} since={source.job?.started_at} />}
+        {!paused && stage.state === "working" && <Stuck key={source.job?.id} since={source.job?.started_at} />}
         {stage.state === "failed" && <Failed source={source} onRetried={onRetried} />}
       </div>
 

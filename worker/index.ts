@@ -13,6 +13,7 @@ import { handleAutoClip } from "./handlers/auto-clip";
 import { clipPayload, handlePromptClip } from "./handlers/prompt-clip";
 import { handleReviewSubmission, sendToHuman } from "./handlers/review-submission";
 import { sourcePayload, handleTranscribe } from "./handlers/transcribe";
+import { startHeartbeat } from "./heartbeat";
 import { tickSimulator } from "./sim";
 import { isStopping, requestStop, stoppingSoon } from "./stop";
 import { sweepTemp } from "./temp";
@@ -240,7 +241,10 @@ async function main() {
   void sweepTemp();
 
   console.log(`Worker ready (${Object.keys(handlers).join(", ")}). Waiting for jobs.`);
+  // Beside the lanes, so the app knows the worker runs also during a job of many minutes.
+  const stopHeartbeat = startHeartbeat();
   await Promise.all([runLane("live"), runLane("long"), runSimulator()]);
+  stopHeartbeat();
 }
 
 void main();

@@ -6,6 +6,7 @@ import { homeForRole, rolesForPath } from "@/lib/supabase/roles";
 import { createClient } from "@/lib/supabase/server";
 import { displayName } from "./display-name";
 import { returnPath } from "./return-path";
+import { promoteGuest, upgradeGuest } from "./upgrade";
 
 const credentials = z.object({
   email: z.string().trim().pipe(z.email("Introdu o adresă de e-mail validă.")),
@@ -25,7 +26,56 @@ const registration = credentials.extend({
 export type AuthState = {
   errors?: Partial<Record<keyof z.infer<typeof registration>, string[]>>;
   message?: string;
+  /** Not an error: what the user has to do next. */
+  notice?: string;
 };
+
+type Session = Awaited<ReturnType<typeof createClient>>;
+
+/** Where a clipper lands: the page asked for, when a clipper may open it. The field comes from the browser. */
+function clipperTarget(form: FormData) {
+  const next = returnPath(form.get("next"));
+  return next && (rolesForPath(next) ?? ["clipper"]).includes("clipper") ? next : homeForRole("clipper");
+}
+
+/**
+ * The id of the QR guest behind this session, read from the verified token and its own profile row.
+ * "unknown" when the token says guest and the profile could not be read: the caller must stop,
+ * since a sign-up from here would create a second account and leave the points behind.
+ */
+async function guestId(supabase: Session) {
+  const { data } = await supabase.auth.getClaims();
+  if (data?.claims.is_anonymous !== true || !data.claims.sub) return null;
+  const { data: profile, error } = await supabase.from("profiles").select("is_guest, role")
+    .eq("id", data.claims.sub).maybeSingle();
+  if (error) return "unknown";
+  return profile?.is_guest && profile.role === "clipper" ? { id: data.claims.sub } : null;
+}
+
+/** Sign-up from a QR guest session: the same user gets an e-mail and a password, nothing is created. */
+async function keepGuestAccount(supabase: Session, id: string, form: FormData): Promise<AuthState> {
+  const parsed = registration.omit({ displayName: true })
+    .safeParse({ email: form.get("email") ?? "", password: form.get("password") ?? "" });
+  if (!parsed.success) return { errors: z.flattenError(parsed.error).fieldErrors };
+  const { email, password } = parsed.data;
+  const result = await upgradeGuest(supabase, id, email, password);
+  if (typeof result === "object") return authError(result.code);
+  if (result === "confirm") {
+    return { notice: "Ți-am trimis un e-mail. Deschide linkul din el, apoi autentifică-te cu adresa și parola alese. Punctele rămân ale tale." };
+  }
+  if (result === "failed") {
+    // Auth has the e-mail and the password. The session is left as it is, so the same form
+    // finishes the job, and a password login does it too.
+    return { message: "Adresa și parola sunt salvate, dar contul nu este încă gata. Apasă din nou „Păstrează punctele”." };
+  }
+  // The cookie still holds the guest token. A new one says is_anonymous false.
+  const refreshed = await supabase.auth.refreshSession();
+  if (refreshed.error || refreshed.data.user?.is_anonymous !== false) {
+    const signedIn = await supabase.auth.signInWithPassword({ email, password });
+    if (signedIn.error) return { notice: "Contul este gata și punctele sunt păstrate. Autentifică-te cu adresa și parola alese." };
+  }
+  redirect(clipperTarget(form));
+}
 
 function authError(code?: string): AuthState {
   switch (code) {
@@ -39,6 +89,8 @@ function authError(code?: string): AuthState {
       return { errors: { password: ["Adresa de e-mail sau parola este incorectă."] } };
     case "weak_password":
       return { errors: { password: ["Alege o parolă mai puternică."] } };
+    case "guest_email_set":
+      return { errors: { email: ["Contul tău are deja altă adresă de e-mail. Scrie adresa aleasă prima dată."] } };
     case "over_request_rate_limit":
     case "over_email_send_rate_limit":
       return { message: "Prea multe încercări. Așteaptă puțin și încearcă din nou." };
@@ -58,12 +110,17 @@ export async function authenticate(
     password: form.get("password") ?? "",
     displayName: form.get("displayName") ?? "",
   };
+  const supabase = await createClient();
+  if (mode === "signup") {
+    const guest = await guestId(supabase);
+    if (guest === "unknown") return { message: "Nu am putut citi profilul. Încearcă din nou." };
+    if (guest) return keepGuestAccount(supabase, guest.id, form);
+  }
   const parsed = mode === "signup" ? registration.safeParse(values) : credentials.safeParse(values);
   if (!parsed.success) return { errors: z.flattenError(parsed.error).fieldErrors };
 
   const { email, password } = parsed.data;
   const displayName = "displayName" in parsed.data ? parsed.data.displayName : undefined;
-  const supabase = await createClient();
   const { data, error } = displayName
     ? await supabase.auth.signUp({ email, password, options: { data: { display_name: displayName } } })
     : await supabase.auth.signInWithPassword({ email, password });
@@ -73,7 +130,7 @@ export async function authenticate(
   }
 
   const userId = data.user.id;
-  const profile = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
+  const profile = await supabase.from("profiles").select("role, is_guest").eq("id", userId).maybeSingle();
   if (profile.error) return { message: "Nu am putut citi profilul. Încearcă din nou." };
 
   if (!profile.data) {
@@ -87,6 +144,9 @@ export async function authenticate(
       return { message: "Contul există, dar profilul nu a fost salvat. Autentifică-te din nou." };
     }
   }
+
+  // A QR guest who confirmed the e-mail from the link and signs in for the first time.
+  if (profile.data?.is_guest && data.user.is_anonymous === false) await promoteGuest(userId);
 
   const role = profile.data?.role ?? "clipper";
   // Validated again here: the field comes from the browser. Public pages are a clipper's return target only.

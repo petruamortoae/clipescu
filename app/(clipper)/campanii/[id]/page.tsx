@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { CampaignCard } from "../campaign-card";
 import { campaignName, getCampaignDetails, getCampaigns, getSession, rowId } from "../data";
 import { CampaignActivity } from "./activity";
+import { BriefCard } from "./brief-card";
 import { CampaignTabs, Standings } from "./campaign-tabs";
 import { Membership } from "./membership";
 
@@ -36,6 +37,7 @@ export default async function CampaignPage({ params }: PageProps<"/campanii/[id]
       <PageHeader title={campaign.title} description={campaign.description} className="wrap-anywhere" />
       <CampaignActivity campaignId={campaign.id} details={details} />
       <CampaignCard campaign={campaign} header />
+      {!ended && <BriefCard campaignId={campaign.id} artist={campaign.artist_name} />}
       {ended ? (
         <>
           <Card className="flex-row flex-wrap items-center justify-between gap-4">

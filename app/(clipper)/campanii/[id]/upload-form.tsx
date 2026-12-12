@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { LockKeyhole, Upload } from "lucide-react";
+import { LockKeyhole, Sparkles, Upload } from "lucide-react";
 import { motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { unlockedArea } from "@/lib/motion/presets";
 import { createClient } from "@/lib/supabase/client";
 import type { Campaign, CampaignDetails } from "../data";
 import { checkUpload, submitVideo } from "./actions";
+import { exampleCaption, replacesTypedText } from "./example-caption";
 import { downloadKey, platforms, VIDEO_HINT, videoExtension } from "./workflow";
 
 const selectStyle = "h-12 w-full rounded-xl border border-border bg-bg px-3 text-base text-text";
@@ -27,6 +28,20 @@ export function UploadForm({ campaign, details }: { campaign: Campaign; details:
   const [original, setOriginal] = useState(campaign.allows_original && details.clips.length === 0);
   // A retry after a failed server action can reuse the file already in Storage.
   const uploaded = useRef<{ file: File; id: string } | null>(null);
+  const captionField = useRef<HTMLTextAreaElement>(null);
+  // The clipper is asked before an example replaces what they typed.
+  const [replacing, setReplacing] = useState(false);
+
+  function fillExample(confirmed: boolean) {
+    const field = captionField.current;
+    if (!field) return;
+    const example = exampleCaption(campaign);
+    if (!confirmed && replacesTypedText(field.value, example)) return setReplacing(true);
+    field.value = example;
+    setReplacing(false);
+    setMessage("");
+    field.focus();
+  }
 
   function toggle() {
     if (!clipperId || progress) return;
@@ -41,6 +56,7 @@ export function UploadForm({ campaign, details }: { campaign: Campaign; details:
     uploaded.current = null;
     setMessage("");
     setSaved(false);
+    setReplacing(false);
     setOpen(!open);
   }
 
@@ -129,15 +145,34 @@ export function UploadForm({ campaign, details }: { campaign: Campaign; details:
                   className="h-auto py-3 text-base" onChange={() => { uploaded.current = null; setMessage(""); }} />
                 <span className="block text-muted">{VIDEO_HINT}</span>
               </label>
-              <label className="space-y-2 text-sm sm:col-span-2">
-                <span>Descrierea postării</span>
-                <Textarea name="caption" rows={3} required className="text-base" />
-                <span className="block wrap-anywhere text-muted">
-                  Include {campaign.artist_name || "numele artistului"}
-                  {campaign.track_title ? " și piesa „" + campaign.track_title + "”" : " și titlul piesei, dacă există"}.
-                  Adaugă #ad sau #publicitate.
-                </span>
-              </label>
+              <div className="min-w-0 space-y-2 text-sm sm:col-span-2">
+                <label className="block space-y-2">
+                  <span>Descrierea postării</span>
+                  <Textarea ref={captionField} name="caption" rows={3} required className="text-base"
+                    onChange={() => setReplacing(false)} />
+                  <span className="block wrap-anywhere text-muted">
+                    Include {campaign.artist_name || "numele artistului"}
+                    {campaign.track_title ? " și piesa „" + campaign.track_title + "”" : " și titlul piesei, dacă există"}.
+                    Adaugă #ad sau #publicitate.
+                  </span>
+                </label>
+                {replacing ? (
+                  <div role="group" aria-label="Înlocuiești descrierea?" className="flex flex-wrap items-center gap-2">
+                    <span role="status" className="text-text">Înlocuiești textul scris cu exemplul?</span>
+                    <Button type="button" size="sm" variant="secondary" onClick={() => fillExample(true)}>
+                      Înlocuiește
+                    </Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setReplacing(false)}>
+                      Păstrează textul meu
+                    </Button>
+                  </div>
+                ) : (
+                  <Button type="button" size="sm" variant="secondary" onClick={() => fillExample(false)}>
+                    <Sparkles aria-hidden />
+                    Completează un exemplu
+                  </Button>
+                )}
+              </div>
               <label className="min-w-0 space-y-2 text-sm">
                 <span>Platformă</span>
                 <select name="platform" className={selectStyle} required>

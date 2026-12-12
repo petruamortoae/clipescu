@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -13,6 +14,8 @@ import {
   clipCount, count, countOf, NOT_ENOUGH, percent, PLATFORMS, resultLabel, ron, signed, TRAFFIC,
 } from "@/lib/analytics/labels";
 import { cn } from "@/lib/utils";
+import { joinUrlFor } from "@/app/clasament/[code]/join-url";
+import { siteUrl } from "@/app/site-url";
 import { Block, DemoNote } from "../../_components/block";
 import { LengthChart } from "../../_components/charts";
 import { ClipLink } from "../../_components/clip-drawer";
@@ -23,15 +26,30 @@ import { RegenerateButton } from "./regenerate-button";
 
 export const metadata: Metadata = { title: "Artist" };
 
+/**
+ * Where the invite links point. The same rule as the "Pagini publice" card of a campaign: the
+ * public app address when a phone can open it, otherwise the address this page was opened at.
+ */
+async function inviteOrigin() {
+  const publicUrl = joinUrlFor("", process.env.NEXT_PUBLIC_APP_URL);
+  if (publicUrl) return new URL(publicUrl).origin;
+  const request = await headers();
+  const first = (name: string) => request.get(name)?.split(",")[0].trim();
+  const host = first("x-forwarded-host") ?? first("host");
+  const opened = host && (first("x-forwarded-proto") ?? "http") + "://" + host;
+  return opened && /^https?:\/\//.test(opened) && URL.canParse(opened) ? new URL(opened).origin : siteUrl;
+}
+
 // The ten blocks of shared PRD section 22.4 B, in that order, with the two of section 24.
 export default async function ArtistPage({ params }: PageProps<"/companie/artisti/[slug]">) {
   const { slug } = await params;
   const { supabase, profile } = await requireStaff();
   const company = companyScope(profile);
-  const [artist, fans, invites, insight, jobs] = await Promise.all([
+  const [origin, artist, fans, invites, insight, jobs] = await Promise.all([
+    inviteOrigin(),
     getArtistAnalytics(supabase, slug, company),
     getTopFans(supabase, slug, company),
-    supabase.from("fan_invites").select("platform, handle").eq("artist_slug", slug),
+    supabase.from("fan_invites").select("platform, handle, campaign_id").eq("artist_slug", slug),
     supabase.from("artist_insights").select("summary").eq("artist_slug", slug).maybeSingle(),
     supabase
       .from("jobs")
@@ -167,7 +185,19 @@ export default async function ArtistPage({ params }: PageProps<"/companie/artist
           <FansTable
             slug={slug}
             fans={fans}
-            invited={(invites.data ?? []).map(({ platform, handle }) => `${platform} ${handle}`)}
+            invited={Object.fromEntries(
+              (invites.data ?? []).map(({ platform, handle, campaign_id }) => {
+                // The join page opens only for live and ended campaigns.
+                const campaign = artist.campaigns.find(
+                  ({ id, status }) => id === campaign_id && (status === "live" || status === "ended"),
+                );
+                return [
+                  `${platform} ${handle}`,
+                  campaign ? { code: campaign.code, title: campaign.title } : null,
+                ];
+              }),
+            )}
+            origin={origin}
             campaigns={artist.campaigns.filter(({ status }) => status === "live")}
           />
         ) : (

@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { every } from "@/lib/points/activity";
 import { median } from "@/lib/points/rules";
+import { workerAlive } from "@/lib/worker-status";
 import { compareEntries } from "@/lib/sim/compare";
 import { rewardThreshold, rewardTitle } from "../recompense/title";
 import { campaignDay, queuedJobs, verdictChecks } from "./[id]/workflow-server";
@@ -146,6 +147,8 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
       .in("clipper_id", standings.data.map((s) => s.clipper_id))
       .order("clipper_id").order("achievement_code").range(from, to)) : [],
   ]);
+  // Asked only while something of this clipper waits in the queue. Null (not known) is not a pause.
+  const paused = prompts.size + reviews.size > 0 && (await workerAlive(db)) === false;
   const { start, end } = campaignDay();
   const dayStart = Date.parse(start);
   const dayEnd = Date.parse(end);
@@ -172,6 +175,8 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
       id: row.id, prompt: row.prompt, status: row.status,
       reason: row.status === "failed" ? row.pick_reason : null,
       delayed: prompts.get(row.id) === 0,
+      // Still in the queue while the worker machine is off: said at once, not after a minute.
+      paused: paused && prompts.has(row.id),
       // The worker saves the moment it chose, then it starts to cut.
       step: prompts.has(row.id) ? 1 : row.status === "processing" && row.start_s !== null ? 3 : 2,
     })),
@@ -194,6 +199,7 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
       ...row,
       checks: row.status === "rejected" || row.status === "human_review" ? verdictChecks(verdict) : [],
       delayed: reviews.get(row.id) === 0,
+      paused: paused && reviews.has(row.id),
     })),
   };
 }

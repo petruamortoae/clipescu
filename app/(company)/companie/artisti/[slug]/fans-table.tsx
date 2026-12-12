@@ -1,29 +1,32 @@
 "use client";
 
-import { Check, Music2, UserPlus } from "lucide-react";
+import { Check, Copy, Link2, Music2, Share2, UserPlus } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useState, useSyncExternalStore, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toast";
 import type { Fan } from "@/lib/analytics/aggregate";
 import { count, percent, PLATFORMS } from "@/lib/analytics/labels";
 import { listItem } from "@/lib/motion/presets";
-import { inviteFan } from "./actions";
+import { inviteFan, type InvitedCampaign } from "./actions";
 
 type Campaign = { id: string; title: string };
 type FansTableProps = {
   slug: string;
   fans: Fan[];
-  /** "platform handle" of the fans invited before. */
-  invited: string[];
+  /** By "platform handle": the campaign of each fan invited before, null when it has no page to open. */
+  invited: Record<string, InvitedCampaign | null>;
   /** Live campaigns of the artist. */
   campaigns: Campaign[];
+  /** The public address of the site, without a trailing slash. */
+  origin: string;
 };
 
 const day = new Intl.DateTimeFormat("ro-RO", {
@@ -33,7 +36,7 @@ const day = new Intl.DateTimeFormat("ro-RO", {
 });
 
 /** Block "Top fani din comentarii" (shared PRD, section 24.5). */
-export function FansTable({ slug, fans, invited, campaigns }: FansTableProps) {
+export function FansTable({ slug, fans, invited, campaigns, origin }: FansTableProps) {
   return (
     <Table>
       <TableHeader>
@@ -71,7 +74,7 @@ export function FansTable({ slug, fans, invited, campaigns }: FansTableProps) {
                 {fan.lastAt ? day.format(new Date(fan.lastAt)) : "–"}
               </TableCell>
               <TableCell className="text-right">
-                <Invite slug={slug} fan={fan} invited={invited.includes(key)} campaigns={campaigns} />
+                <Invite slug={slug} fan={fan} invited={invited[key]} campaigns={campaigns} origin={origin} />
               </TableCell>
             </TableRow>
           );
@@ -81,34 +84,56 @@ export function FansTable({ slug, fans, invited, campaigns }: FansTableProps) {
   );
 }
 
-type InviteProps = { slug: string; fan: Fan; invited: boolean; campaigns: Campaign[] };
+type InviteProps = {
+  slug: string;
+  fan: Fan;
+  /** undefined: not invited. null: invited, but the campaign has no page to open. */
+  invited: InvitedCampaign | null | undefined;
+  campaigns: Campaign[];
+  origin: string;
+};
 
-function Invite({ slug, fan, invited, campaigns }: InviteProps) {
+function Invite({ slug, fan, invited, campaigns, origin }: InviteProps) {
   const router = useRouter();
   const selectId = useId();
   const [open, setOpen] = useState(false);
-  const [sent, setSent] = useState(false);
+  /** Set by an invite made now; the page sends the same after its refresh. */
+  const [sent, setSent] = useState<InvitedCampaign | null>();
   const [campaignId, setCampaignId] = useState(campaigns[0]?.id);
   const [pending, startTransition] = useTransition();
 
-  if (invited || sent) {
-    return (
-      <motion.span
-        // The button that opened the dialog is gone, so the focus comes here.
-        ref={(badge) => {
-          if (sent) badge?.focus({ preventScroll: true });
-        }}
-        tabIndex={-1}
-        variants={listItem}
-        initial={sent ? "hidden" : false}
-        animate="show"
-        className="inline-block outline-none"
-      >
+  const campaign = sent === undefined ? invited : sent;
+  if (campaign !== undefined) {
+    const badge = (
+      <motion.span variants={listItem} initial={sent ? "hidden" : false} animate="show" className="inline-block">
         <Badge variant="ok">
           <Check aria-hidden />
           Invitat
         </Badge>
       </motion.span>
+    );
+    if (!campaign) return badge;
+    return (
+      <span className="inline-flex items-center justify-end gap-2">
+        {badge}
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger asChild>
+            <Button variant="ghost" aria-label={`Linkul invitației pentru ${fan.handle}`}>
+              <Link2 aria-hidden />
+              Link
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Linkul pentru {fan.handle}</DialogTitle>
+              <DialogDescription>
+                Trimite-l într-un răspuns sau într-un mesaj. Deschide campania {campaign.title}.
+              </DialogDescription>
+            </DialogHeader>
+            <InviteLink campaign={campaign} origin={origin} />
+          </DialogContent>
+        </Dialog>
+      </span>
     );
   }
   if (!campaignId) return <span className="text-muted">Nicio campanie activă</span>;
@@ -124,7 +149,7 @@ function Invite({ slug, fan, invited, campaigns }: InviteProps) {
         <DialogHeader>
           <DialogTitle>Inviți fanul {fan.handle}?</DialogTitle>
           <DialogDescription>
-            Notăm invitația aici. Linkul îl trimite echipa ta, într-un răspuns sau într-un mesaj.
+            Notăm invitația și îți dăm linkul campaniei. Îl trimite echipa ta, într-un răspuns sau într-un mesaj.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
@@ -152,18 +177,19 @@ function Invite({ slug, fan, invited, campaigns }: InviteProps) {
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const { error } = await inviteFan({
+                const result = await inviteFan({
                   slug,
                   platform: fan.platform,
                   handle: fan.handle,
                   campaignId,
                 }).catch(() => ({ error: "Nu am putut salva invitația. Verifică conexiunea." }));
-                if (error) {
-                  toast.error(error);
+                if (result.error !== null) {
+                  toast.error(result.error);
                   return;
                 }
-                setOpen(false);
-                setSent(true);
+                // The dialog stays open and now shows the link, when the campaign has one.
+                setOpen(!!result.campaign);
+                setSent(result.campaign);
                 toast.success("Am notat invitația.");
                 router.refresh();
               })
@@ -174,6 +200,56 @@ function Invite({ slug, fan, invited, campaigns }: InviteProps) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The link to send. It carries the public campaign code and nothing about the fan. */
+function InviteLink({ campaign, origin }: { campaign: InvitedCampaign; origin: string }) {
+  const inputId = useId();
+  const url = `${origin}/join/${encodeURIComponent(campaign.code)}`;
+  // The share sheet exists mostly on phones. Read after mount, so the server markup matches.
+  const canShare = useSyncExternalStore(
+    () => () => {},
+    () => typeof navigator.share === "function",
+    () => false,
+  );
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copiat.");
+    } catch {
+      toast.error("Nu am putut copia. Selectează linkul și copiază-l.");
+    }
+  }
+  async function share() {
+    try {
+      await navigator.share({ title: campaign.title, text: `Intră în campania ${campaign.title} pe Clipescu.`, url });
+    } catch (error) {
+      // Closing the share sheet is not an error.
+      if (!(error instanceof DOMException && error.name === "AbortError")) await copy();
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3 text-left">
+      <label htmlFor={inputId} className="text-sm font-medium">
+        Linkul campaniei
+      </label>
+      <Input id={inputId} readOnly value={url} onFocus={(event) => event.target.select()} />
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Button className="flex-1" onClick={copy}>
+          <Copy aria-hidden />
+          Copiază linkul
+        </Button>
+        {canShare && (
+          <Button className="flex-1" variant="secondary" onClick={share}>
+            <Share2 aria-hidden />
+            Distribuie
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 

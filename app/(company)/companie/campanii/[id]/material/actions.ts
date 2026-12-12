@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { workerAlive } from "@/lib/worker-status";
 import { requireCampaign, requireStaff } from "../../../_lib/access";
 import { SOURCE_JOBS } from "./data";
 
@@ -83,6 +84,15 @@ export async function retrySource(input: string): Promise<Result> {
     .from("jobs")
     .insert({ type, payload: { source_video_id: sourceId } });
   return { error: error ? "Nu am putut reporni. Încearcă din nou." : null };
+}
+
+/**
+ * True only when the worker machine is known to be off: its last sign of life is older than 90 seconds.
+ * False also when it cannot be known, so the page never claims a pause it is not sure of.
+ */
+export async function workerPaused(input: string): Promise<boolean> {
+  const { supabase } = await requireCampaign(z.uuid().parse(input));
+  return (await workerAlive(supabase)) === false;
 }
 
 /** A job started this recently proves that the worker runs. Same window as WORKER_GONE_MS on the page. */

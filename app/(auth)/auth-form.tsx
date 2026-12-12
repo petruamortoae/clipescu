@@ -10,14 +10,20 @@ import { PageHeader } from "@/components/ui/page-header";
 import { authenticate } from "./actions";
 import { withReturn } from "./return-path";
 
-export function AuthForm({ mode, next = null }: { mode: "login" | "signup"; next?: string | null }) {
+type Props = {
+  mode: "login" | "signup"; next?: string | null;
+  /** The ranking name of the QR guest who is signing up: the account is kept, not created again. */
+  guestName?: string | null;
+};
+
+export function AuthForm({ mode, next = null, guestName = null }: Props) {
   const signup = mode === "signup";
   const [state, submit, pending] = useActionState(authenticate.bind(null, mode), {});
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   // Controlled, so a failed attempt does not wipe what was typed.
   const [password, setPassword] = useState("");
-  const title = signup ? "Creează un cont" : "Autentificare";
+  const title = guestName ? "Păstrează-ți punctele" : signup ? "Creează un cont" : "Autentificare";
 
   return (
     <main className="mx-auto flex w-full min-h-[85svh] max-w-md flex-col justify-center gap-6 px-4 py-10">
@@ -26,12 +32,14 @@ export function AuthForm({ mode, next = null }: { mode: "login" | "signup"; next
       </Link>
       <Card className="gap-6 p-6 sm:p-8">
         <PageHeader title={title} className="[&_h1]:sm:text-4xl"
-          description={signup
+          description={guestName
+            ? "Adaugă un e-mail și o parolă. Rămâi " + guestName + ", cu aceleași puncte și același loc în clasament."
+            : signup
             ? "Alege cum vei apărea în clasamentul campaniilor."
             : "Intră în cont pentru a participa la campanii."} />
         <form action={submit} className="space-y-4" noValidate>
           {next && <input type="hidden" name="next" value={next} />}
-          {signup && (
+          {signup && !guestName && (
             <label className="block space-y-2 text-sm font-medium">
               <span>Nume afișat</span>
               <Input name="displayName" autoComplete="nickname" value={name} required minLength={2} maxLength={40}
@@ -58,8 +66,9 @@ export function AuthForm({ mode, next = null }: { mode: "login" | "signup"; next
             <span id="password-error" role="alert" className="block text-danger">{state.errors?.password?.[0]}</span>
           </label>
           {state.message && <p role="alert" className="text-sm text-danger">{state.message}</p>}
+          {state.notice && <p role="status" className="text-sm font-medium">{state.notice}</p>}
           <Button className="h-12 w-full" type="submit" disabled={pending}>
-            {pending ? "Se verifică…" : signup ? "Creează contul" : "Intră în cont"}
+            {pending ? "Se verifică…" : guestName ? "Păstrează punctele" : signup ? "Creează contul" : "Intră în cont"}
             <ArrowRight size={18} aria-hidden />
           </Button>
         </form>

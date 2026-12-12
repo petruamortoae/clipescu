@@ -14,7 +14,7 @@ import { ruleLabel } from "@/lib/review/rules";
 import type { Campaign, CampaignDetails } from "../data";
 import { updateSubmission } from "./actions";
 import { UploadForm } from "./upload-form";
-import { platforms, SLOW_JOB_MESSAGE } from "./workflow";
+import { PAUSED_JOB_MESSAGE, platforms, SLOW_JOB_MESSAGE } from "./workflow";
 
 type Submission = CampaignDetails["submissions"][number];
 
@@ -123,7 +123,9 @@ function SubmissionCard({ row, campaignId, unlocked, index, demo }: {
             </motion.span>
           </motion.span>
         </div>
-        {row.delayed && <p role="status" className="text-sm text-warn">{SLOW_JOB_MESSAGE}</p>}
+        {(row.paused || row.delayed) && (
+          <p role="status" className="text-sm text-warn">{row.paused ? PAUSED_JOB_MESSAGE : SLOW_JOB_MESSAGE}</p>
+        )}
         {row.status === "rejected" && (
           <>
             <motion.div className="overflow-hidden" initial={changed ? "hidden" : false} animate="show"

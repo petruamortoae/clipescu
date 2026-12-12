@@ -7,6 +7,9 @@ export const PROMPT_LIMIT_MESSAGE = "Ai folosit cele 3 cereri de azi.";
 export const PROMPT_ATTEMPT_MESSAGE = `Ai făcut ${PROMPT_ATTEMPT_LIMIT} încercări azi. Revino mâine.`;
 export const GUEST_MESSAGE = "Creează-ți un cont ca să ceri colaje și să încarci clipuri.";
 export const SLOW_JOB_MESSAGE = "Verificarea durează mai mult decât de obicei.";
+// While the worker machine is off (lib/worker-status.ts). These replace the two messages above.
+export { WORKER_PAUSED_MESSAGE as PAUSED_PROMPT_MESSAGE } from "@/lib/worker-status";
+export const PAUSED_JOB_MESSAGE = "Verificarea e în pauză acum. Clipul tău rămâne în coadă și e verificat automat când verificarea repornește.";
 export const SLOW_PROMPT_MESSAGE = "Colajul durează mai mult decât de obicei. Rămâne în coadă, nu trebuie să îl ceri din nou.";
 /** The file limit of the Supabase free plan. The contract allows 100. */
 const MAX_UPLOAD_MB = 50;

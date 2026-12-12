@@ -57,7 +57,16 @@ function MyRanking({ campaign, guest, initial }: { campaign: PublicCampaign; gue
         <StatTile label="Puncte" value={mine?.points ?? 0} />
       </div>
       <p className="text-center text-sm text-muted">Postare și vizualizări simulate. Locul tău se actualizează automat.</p>
-      <Button className="min-h-12 w-full" asChild>
+      <Card className="gap-3">
+        <h3 className="text-lg font-semibold">Fă-ți cont și păstrezi punctele</h3>
+        <p className="text-sm text-muted">
+          Acum ești invitat. Cu un e-mail și o parolă rămâi {guest.name}, cu aceleași puncte și același loc.
+        </p>
+        <Button className="min-h-12 w-full" asChild>
+          <Link href={withReturn("/inregistrare", returnPath("/panou"))}>Fă-ți cont <ArrowRight aria-hidden /></Link>
+        </Button>
+      </Card>
+      <Button variant="secondary" className="min-h-12 w-full" asChild>
         <Link href={"/clasament/" + campaign.code}>Vezi clasamentul <ArrowRight aria-hidden /></Link>
       </Button>
     </div>

@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import type { CampaignDetails } from "../data";
 import { requestClip } from "./actions";
-import { MAX_PROMPT_LENGTH, PROMPT_ATTEMPT_LIMIT, PROMPT_ATTEMPT_MESSAGE, PROMPT_LIMIT, PROMPT_LIMIT_MESSAGE, SLOW_PROMPT_MESSAGE } from "./workflow";
+import { MAX_PROMPT_LENGTH, PAUSED_PROMPT_MESSAGE, PROMPT_ATTEMPT_LIMIT, PROMPT_ATTEMPT_MESSAGE, PROMPT_LIMIT, PROMPT_LIMIT_MESSAGE, SLOW_PROMPT_MESSAGE } from "./workflow";
 
 const STEPS = ["În așteptare", "Alegem momentele", "Lipim colajul"];
 
@@ -88,7 +88,9 @@ export function PromptRequest({ campaignId, details }: { campaignId: string; det
               <Card className="h-full items-start">
                 {row.status === "failed" ? <StatusBadge status="failed" /> : <Making step={row.step} />}
                 <p className="wrap-anywhere">{row.prompt}</p>
-                {row.delayed && <p className="text-sm text-warn">{SLOW_PROMPT_MESSAGE}</p>}
+                {(row.paused || row.delayed) && (
+                  <p className="text-sm text-warn">{row.paused ? PAUSED_PROMPT_MESSAGE : SLOW_PROMPT_MESSAGE}</p>
+                )}
                 {row.status === "failed" && (
                   <>
                     <p className="wrap-anywhere text-sm text-danger">{row.reason?.trim() || "Nu am putut face colajul. Descrie alte momente din filmare."}</p>
