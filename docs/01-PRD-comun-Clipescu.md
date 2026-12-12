@@ -1,6 +1,6 @@
 # Clipescu: shared PRD (contract for both builders)
 
-Version 1.3, 12 December 2026. Change from 1.2: achievements named (section 23.3). Change from 1.1: campaign points, achievements, campaign applications, animation rules (section 23). Change from 1.0: analytics added (section 22, schema additions in section 15, seed in section 17). Event: HACKSTAGE, Bucharest, 12 to 13 December 2026. Track: Fans & Audience.
+Version 1.4, 12 December 2026. Change from 1.3: fan map and top fans (section 24). Change from 1.2: achievements named (section 23.3). Change from 1.1: campaign points, achievements, campaign applications, animation rules (section 23). Change from 1.0: analytics added (section 22, schema additions in section 15, seed in section 17). Event: HACKSTAGE, Bucharest, 12 to 13 December 2026. Track: Fans & Audience.
 
 This file is the contract. Both builders (Petru with Claude, Alex with ChatGPT) give it to their AI tool together with their own PRD (02 or 03). Nothing in this file changes during the 24 hours without both builders agreeing out loud.
 
@@ -726,3 +726,92 @@ Libraries: `motion` (the framer-motion package) and `canvas-confetti`. Presets l
 | Charts | Bars and lines draw in on first view |
 
 Rules: no animation longer than 400 ms except achievement unlock and level up; nothing blocks input; `prefers-reduced-motion` turns everything into simple fades; list animations are capped at 30 items.
+
+## 24. Fan map and top fans (v1.4)
+
+Two blocks added to the artist analytics page. They complete the superfan idea: where the artist's audience is, and who the most engaged fans are.
+
+### 24.1 Purpose
+
+1. Where the fans are. The company sees in which cities the audience of each artist is concentrated, so it knows where to book a show, where to target ads and where to push tickets.
+2. Who the most engaged fans are. People who comment often and positively are the best candidates to become clippers. The company invites them into a campaign from the same screen.
+3. Quality of reaction. Fans who quote lyrics and name the artist weigh more than generic comments.
+
+### 24.2 Where the data comes from (say this honestly)
+
+- City data comes from the audience statistics of each clip (`submission_audience.cities`), weighted by the clip's views. It is not read from individual comments, because platforms do not show a commenter's city.
+- Top fans come from public comments: the commenter's handle is public on every platform.
+- In the demo both run on demo data.
+
+### 24.3 Schema migration (new migration file, S0 is already done)
+
+```sql
+alter table comment_samples
+  add column author_handle text,
+  add column comment_likes int not null default 0;
+
+create table fan_invites (
+  id uuid primary key default gen_random_uuid(),
+  artist_slug text not null,
+  platform platform_t not null,
+  handle text not null,
+  campaign_id uuid references campaigns(id),
+  invited_by uuid references profiles(id),
+  created_at timestamptz default now(),
+  unique (artist_slug, platform, handle));
+```
+
+`fan_invites` is written through a server action that checks the role and uses the service role key. Select for the owning company and group_admin. `submission_audience.cities` now holds the top 8 cities instead of 5.
+
+### 24.4 Block "Harta publicului" (owner Petru)
+
+- Aggregation `getArtistCities(artistSlug)` in `lib/analytics/aggregate.ts`: for each city, estimated viewers = sum over the artist's clips of (clip views times city share). Returns city, estimated viewers, share of the artist's total, rank.
+- Display: a map of Romania with one circle per city, circle area proportional to estimated viewers, colour by share. Hover or tap shows city, estimated viewers and share.
+- Next to the map: the ranked list of the 8 cities with bars, and one generated sentence, for example "58 la suta din publicul NOVA este in Bucuresti, Cluj-Napoca si Iasi."
+- Map rendering: `react-simple-maps` with a Romania outline saved locally at `public/geo/romania.json` (a simplified outline is enough; it is a data file, downloaded once). City coordinates in `lib/analytics/cities.ts`:
+
+| City | lat | lng |
+|---|---|---|
+| Bucuresti | 44.43 | 26.10 |
+| Cluj-Napoca | 46.77 | 23.60 |
+| Iasi | 47.16 | 27.59 |
+| Timisoara | 45.76 | 21.23 |
+| Constanta | 44.18 | 28.63 |
+| Craiova | 44.32 | 23.80 |
+| Brasov | 45.65 | 25.61 |
+| Galati | 45.44 | 28.05 |
+| Ploiesti | 44.94 | 26.02 |
+| Oradea | 47.05 | 21.92 |
+| Sibiu | 45.80 | 24.15 |
+| Arad | 46.19 | 21.31 |
+| Pitesti | 44.86 | 24.87 |
+| Bacau | 46.57 | 26.91 |
+| Targu Mures | 46.54 | 24.56 |
+| Baia Mare | 47.66 | 23.58 |
+| Suceava | 47.65 | 26.26 |
+| Buzau | 45.15 | 26.82 |
+
+- Fallback if the map costs more than 30 minutes: ship the ranked list with bars and the sentence, without the map.
+- On the compare page add one row: top three cities per artist.
+
+### 24.5 Block "Top fani din comentarii" (owner Petru)
+
+- Aggregation `getTopFans(artistSlug)`: group the artist's `comment_samples` by `platform` and `author_handle`. For each fan: number of comments, number of different clips commented on, share of positive comments, number of comments that quote lyrics or name the artist, total likes on their comments, date of last comment.
+- Fan score = comments + 2 times lyric or artist mentions + different clips commented on, multiplied by (0.5 + positive share). Sort by fan score, show the top 10. Fans with fewer than 3 comments are left out.
+- Table columns: rank, handle with platform icon, comments, clips, positive share, lyric quotes, last active, and a button "Invita in campanie".
+- The button opens a small dialog to choose one of the artist's live campaigns, then inserts `fan_invites`. The row then shows "Invitat". In production the invitation is a link the team sends in a reply or a message; in the demo it only records the invite.
+- Above the table, one line: "Fanii care comenteaza cel mai des sunt cei mai buni candidati de clipperi."
+
+### 24.6 Demo data (owner Alex)
+
+- Each artist gets a pool of 60 commenter handles, invented and clearly fictional. Comment authorship follows a steep distribution: about 10 handles write a third of all comments, so a clear top 10 appears.
+- Heavy commenters are mostly positive and quote lyrics more often than the rest.
+- City shares per artist extend the personas of section 22.6 to 8 cities:
+  - NOVA: Bucuresti 0.31, Cluj-Napoca 0.15, Iasi 0.12, Timisoara 0.08, Brasov 0.07, Constanta 0.06, Sibiu 0.04, Oradea 0.03
+  - Radu K: Bucuresti 0.34, Constanta 0.13, Craiova 0.11, Ploiesti 0.08, Galati 0.07, Pitesti 0.05, Bacau 0.04, Buzau 0.03
+  - Ilinca Dor: Bucuresti 0.27, Timisoara 0.13, Brasov 0.11, Cluj-Napoca 0.10, Sibiu 0.07, Iasi 0.06, Targu Mures 0.05, Arad 0.04
+  The remainder is "alte orase". Each clip's shares vary around these by about 15 percent.
+
+### 24.7 Definition of done
+
+Each of the three artist pages shows a different map and a different top 10; inviting a fan changes the row to "Invitat" and survives a refresh; the sentence under the map names the right three cities.
