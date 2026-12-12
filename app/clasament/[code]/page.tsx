@@ -1,11 +1,25 @@
-import { PageHeader } from "@/components/ui/page-header";
+import { createClient } from "@/lib/supabase/server";
+import { getViewer } from "../../(clipper)/campanii/data";
+import { Board } from "./board";
+import { joinUrlFor } from "./join-url";
+import { bestClip, leaderboardAwards, publicCampaign, standings } from "./data";
 
-// Placeholder. Owner: Alex.
-export default async function LeaderboardPage({ params }: PageProps<"/clasament/[code]">) {
-  const { code } = await params;
-  return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
-      <PageHeader title="Clasament" description={code} />
-    </main>
-  );
+export const metadata = { title: "Clasament" };
+
+export default async function LeaderboardPage({ params, searchParams }: PageProps<"/clasament/[code]">) {
+  const [{ code }, query, db] = await Promise.all([params, searchParams, createClient()]);
+  const campaign = await publicCampaign(db, code);
+  const screen = query.ecran === "1";
+  const demo = process.env.DEMO_MODE === "true";
+  const requestSimulation = screen && query.sim === "1" && campaign.status === "live" && demo;
+  const [initial, viewer, winner] = await Promise.all([
+    standings(db, campaign.id),
+    requestSimulation ? getViewer(db) : null,
+    screen ? null : bestClip(db, campaign.id),
+  ]);
+  const awards = await leaderboardAwards(db, initial.map((r) => r.clipper_id));
+  const joinUrl = joinUrlFor(campaign.code, process.env.NEXT_PUBLIC_APP_URL);
+  return <Board key={campaign.id} campaign={campaign} initial={initial} awards={awards} winner={winner}
+    screen={screen} demo={demo} drive={requestSimulation && viewer?.role === "group_admin"}
+    joinUrl={joinUrl} />;
 }
