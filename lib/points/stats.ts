@@ -1,5 +1,4 @@
 import type { Tables } from "@/types/database";
-import { checkAchievements } from "../achievements/award";
 import { updateMissions } from "../missions/update";
 import { createAdminClient } from "../supabase/admin";
 import { activityFor, campaignMedian, rows, type Activity } from "./activity";
@@ -75,5 +74,4 @@ export async function recomputeStats(clipperId: string, campaignId: string, snap
       .eq("clipper_id", clipperId).in("campaign_id", other.map((row) => row.campaign_id));
     if (error) throw error;
   }
-  await checkAchievements(clipperId, activity);
 }

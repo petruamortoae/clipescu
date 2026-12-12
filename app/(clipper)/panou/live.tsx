@@ -45,7 +45,7 @@ function useDashboardUpdates(id: string) {
         } else refresh();
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "clipper_stats", filter }, refresh)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "clipper_achievements", filter }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "clipper_achievements", filter }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "campaign_members", filter }, refresh)
       .subscribe((state) => {
         if (state === "SUBSCRIBED") void reconcile(null);
@@ -141,7 +141,7 @@ export function LiveTotals({ id, totals, achievements }: Pick<Dashboard, "totals
             <motion.span variants={reduced ? pageFade : achievementTitle} className="space-y-2" role="status">
               <span className="block font-semibold text-primary">Achievements · Ai deblocat</span>
               <strong className="block text-4xl">{current.title}</strong>
-              <span className="block text-muted">{current.description}</span>
+              <span className="block text-muted">{current.indicator}</span>
             </motion.span>
           </motion.div>
         )}

@@ -16,25 +16,40 @@ export type Database = {
     Tables: {
       achievements: {
         Row: {
+          category: string
           code: string
-          description: string
-          icon: string
+          entry_text: string | null
+          has_entry_condition: boolean
+          indicator: string
+          metric: string
           sort: number
+          symbol: string | null
+          thresholds: number[]
           title: string
         }
         ComputedFields: never
         Insert: {
+          category: string
           code: string
-          description: string
-          icon: string
+          entry_text?: string | null
+          has_entry_condition?: boolean
+          indicator: string
+          metric: string
           sort?: number
+          symbol?: string | null
+          thresholds: number[]
           title: string
         }
         Update: {
+          category?: string
           code?: string
-          description?: string
-          icon?: string
+          entry_text?: string | null
+          has_entry_condition?: boolean
+          indicator?: string
+          metric?: string
           sort?: number
+          symbol?: string | null
+          thresholds?: number[]
           title?: string
         }
         Relationships: []
@@ -232,22 +247,31 @@ export type Database = {
       clipper_achievements: {
         Row: {
           achievement_code: string
-          campaign_id: string | null
           clipper_id: string
-          unlocked_at: string | null
+          eligible: boolean
+          tier: number
+          tier_dates: NonNullable<Json>
+          updated_at: string | null
+          value: number
         }
         ComputedFields: never
         Insert: {
           achievement_code: string
-          campaign_id?: string | null
           clipper_id: string
-          unlocked_at?: string | null
+          eligible?: boolean
+          tier?: number
+          tier_dates?: NonNullable<Json>
+          updated_at?: string | null
+          value?: number
         }
         Update: {
           achievement_code?: string
-          campaign_id?: string | null
           clipper_id?: string
-          unlocked_at?: string | null
+          eligible?: boolean
+          tier?: number
+          tier_dates?: NonNullable<Json>
+          updated_at?: string | null
+          value?: number
         }
         Relationships: [
           {
@@ -258,14 +282,43 @@ export type Database = {
             referencedColumns: ["code"]
           },
           {
-            foreignKeyName: "clipper_achievements_campaign_id_fkey"
-            columns: ["campaign_id"]
+            foreignKeyName: "clipper_achievements_clipper_id_fkey"
+            columns: ["clipper_id"]
             isOneToOne: false
-            referencedRelation: "campaigns"
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+        ]
+      }
+      clipper_events: {
+        Row: {
+          clipper_id: string
+          created_at: string | null
+          id: string
+          kind: string
+          payload: NonNullable<Json>
+          seen: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          clipper_id: string
+          created_at?: string | null
+          id?: string
+          kind: string
+          payload?: NonNullable<Json>
+          seen?: boolean
+        }
+        Update: {
+          clipper_id?: string
+          created_at?: string | null
+          id?: string
+          kind?: string
+          payload?: NonNullable<Json>
+          seen?: boolean
+        }
+        Relationships: [
           {
-            foreignKeyName: "clipper_achievements_clipper_id_fkey"
+            foreignKeyName: "clipper_events_clipper_id_fkey"
             columns: ["clipper_id"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -280,6 +333,7 @@ export type Database = {
           clipper_id: string
           display_name: string
           earnings_ron: number
+          final_rank: number | null
           level: string
           points: number
           streak_days: number
@@ -294,6 +348,7 @@ export type Database = {
           clipper_id: string
           display_name: string
           earnings_ron?: number
+          final_rank?: number | null
           level?: string
           points?: number
           streak_days?: number
@@ -307,6 +362,7 @@ export type Database = {
           clipper_id?: string
           display_name?: string
           earnings_ron?: number
+          final_rank?: number | null
           level?: string
           points?: number
           streak_days?: number
@@ -704,28 +760,40 @@ export type Database = {
       }
       profiles: {
         Row: {
+          avatar_url: string | null
+          bio: string | null
           company_id: string | null
           created_at: string | null
           display_name: string
+          featured_achievements: string[]
           id: string
           is_guest: boolean
+          og_number: number | null
           role: Database["public"]["Enums"]["role_t"]
         }
         ComputedFields: never
         Insert: {
+          avatar_url?: string | null
+          bio?: string | null
           company_id?: string | null
           created_at?: string | null
           display_name: string
+          featured_achievements?: string[]
           id: string
           is_guest?: boolean
+          og_number?: number | null
           role?: Database["public"]["Enums"]["role_t"]
         }
         Update: {
+          avatar_url?: string | null
+          bio?: string | null
           company_id?: string | null
           created_at?: string | null
           display_name?: string
+          featured_achievements?: string[]
           id?: string
           is_guest?: boolean
+          og_number?: number | null
           role?: Database["public"]["Enums"]["role_t"]
         }
         Relationships: [

@@ -109,7 +109,7 @@ export function Board({ campaign, initial, awards, winner, screen, demo, drive, 
     const db = createClient();
     let timer: number | undefined;
     const channel = db.channel("awards:" + campaign.id)
-      .on("postgres_changes", { event: "INSERT", table: "clipper_achievements", schema: "public" }, () => {
+      .on("postgres_changes", { event: "*", table: "clipper_achievements", schema: "public" }, () => {
         if (timer !== undefined) return;
         timer = window.setTimeout(() => { timer = undefined; router.refresh(); }, 600);
       }).subscribe();

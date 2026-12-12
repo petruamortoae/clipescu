@@ -47,14 +47,6 @@ async function seedAudienceAndComments(db: ReturnType<typeof createAdminClient>,
   if (authors.length) check(await db.from("comment_samples").upsert(authors));
 }
 
-// Historical achievements predate these live campaigns. Leave campaign_id null.
-function history() {
-  const sets = [[], ["top_10"], ["top_10", "podium"]];
-  return demoClippers.flatMap((clipper_id, i) => [
-    ...sets[i % 3], ...(i % 6 >= 3 ? ["streak_7"] : []), ...(i >= 6 ? ["own_angle_3"] : []),
-  ].map((achievement_code) => ({ clipper_id, achievement_code })));
-}
-
 async function main() {
   if (process.argv.includes("--dry-run")) {
     for (const p of Object.values(personas)) {
@@ -130,7 +122,6 @@ async function main() {
     check(await db.from("campaign_results").upsert(batch.results, { ...insertOnce, onConflict: "campaign_id,day" }));
     console.log(campaign.code, "analytics ready");
   }
-  check(await db.from("clipper_achievements").upsert(history(), insertOnce));
   for (const { campaign, batch } of batches) {
     for (let i = 0; i < batch.clips.length; i += 5) {
       await Promise.all(batch.clips.slice(i, i + 5).map((c) => computeScoreForSubmission(c.submission.id)));

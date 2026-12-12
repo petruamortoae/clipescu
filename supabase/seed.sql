@@ -1,4 +1,4 @@
--- Clipescu base data (shared PRD sections 17 and 23.3). Everything is fictional.
+-- Clipescu base data (shared PRD section 17). Everything is fictional.
 -- Safe to run more than once. Accounts are created WITHOUT a usable password:
 -- run `npm run seed:passwords` afterwards to set SEED_PASSWORD on all of them.
 -- Submissions, metrics, results and comments come from supabase/seed-analytics.ts (Alex).
@@ -111,18 +111,4 @@ insert into public.rewards (id, company_id, title, description, min_level, cost_
    'Bilet de o zi', 'Acces o zi la festival.', 'Aur', 8000, 20),
   ('60000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001',
    'Abonament complet și meet and greet', 'Acces în toate zilele și întâlnire cu artistul.', 'Platina', 40000, 2)
-on conflict do nothing;
-
--- Achievements (section 23.3) ------------------------------------------------
-insert into public.achievements (code, title, description, icon, sort) values
-  ('first_clip',   'Prima tăietură',   'Ai primul clip aprobat.',                                            'Scissors',      1),
-  ('first_pass_5', 'Din prima dublă',  'Ai 5 clipuri aprobate din prima încercare.',                         'Target',        2),
-  ('own_angle_3',  'Regizor',          'Ai 3 clipuri aprobate făcute din cererile tale.',                    'Lightbulb',     3),
-  ('views_10k',    'Încălzire',        'Un clip trece de 10.000 de vizualizări verificate.',                 'Flame',         4),
-  ('views_100k',   'Hit',              'Un clip trece de 100.000 de vizualizări verificate.',                'Rocket',        5),
-  ('streak_7',     'Turneu de 7 zile', 'Ai câte un clip aprobat 7 zile la rând.',                            'CalendarCheck', 6),
-  ('top_10',       'În topuri',        'Termini o campanie în top 10.',                                      'Medal',         7),
-  ('podium',       'Headliner',        'Termini o campanie în top 3.',                                       'Trophy',        8),
-  ('clean_10',     'Mână curată',      'Ai 10 clipuri aprobate și nicio respingere pentru conținut interzis sau sens schimbat.', 'ShieldCheck', 9),
-  ('multi_artist', 'Festivalier',      'Ai clipuri aprobate pentru 3 artiști diferiți.',                     'Users',        10)
 on conflict do nothing;

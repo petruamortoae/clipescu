@@ -26,8 +26,8 @@ export function CampaignActivity({ campaignId, details }: { campaignId: string; 
       .on("postgres_changes", {
         event: "*", schema: "public", table: "clipper_stats", filter: "campaign_id=eq." + campaignId,
       }, refresh)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "clipper_achievements" },
-        ({ new: row }) => { if (ranked.has(String(row.clipper_id))) refresh(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "clipper_achievements" },
+        ({ new: row }) => { if ("clipper_id" in row && ranked.has(String(row.clipper_id))) refresh(); })
       .subscribe();
     return () => {
       window.clearTimeout(timer);

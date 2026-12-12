@@ -197,14 +197,8 @@ const LYRICS = /miez|betonul|am crescut pe beton|scrisor/i;
 
 /** Share of clips approved on the first try, by clipper. */
 const FIRST_PASS = [0.95, 0.7, 0.85, 0.6, 0.9, 0.75, 0.5, 0.98, 0.8, 0.65, 0.9, 0.4];
-/** From earlier campaigns, so the applicants do not look the same. */
-const EARLIER: Record<number, string[]> = {
-  0: ["top_10", "streak_7"],
-  3: ["own_angle_3"],
-  7: ["podium", "top_10", "streak_7", "own_angle_3", "views_100k"],
-  8: ["own_angle_3", "top_10"],
-  10: ["streak_7"],
-};
+/** Clippers with a seven day streak. */
+const STREAK = [0, 7, 10];
 const NOTES: Record<number, string> = {
   7: "Fac clipuri de trap de doi ani. Primul mi-a trecut de 100.000 de vizualizări.",
   8: "Sunt din Constanța și îl ascult pe Radu de la prima piesă.",
@@ -425,7 +419,7 @@ async function loadCampaign(persona: Persona) {
 }
 type Loaded = Awaited<ReturnType<typeof loadCampaign>>;
 
-/** Memberships, applications, levels and achievements that fit the clips above. */
+/** Memberships, applications and levels that fit the clips above. */
 async function loadClippers(campaigns: Loaded[]) {
   const names = await must(() =>
     db.from("profiles").select("id, display_name").in("id", CLIPPERS),
@@ -459,36 +453,16 @@ async function loadClippers(campaigns: Loaded[]) {
           approved_clips: own.length,
           earnings_ron: Math.round(sum(({ views }) => earnings(views, campaign))),
           superfan_score: Math.round((sum((clip) => scoreOf.get(clip.id) ?? 0) / own.length) * 10) / 10,
-          streak_days: EARLIER[index]?.includes("streak_7") ? 7 : index % 4,
+          streak_days: STREAK.includes(index) ? 7 : index % 4,
         },
       ];
     });
     const points = stats.reduce((total, row) => total + row.points, 0);
     const level = LEVELS.find(([from]) => points >= from)![1];
-    const clips = campaigns.flatMap((one) => one.clips.filter((clip) => clip.clipper_id === id));
-    const codes = [
-      ...(clips.length ? ["first_clip"] : []),
-      ...(clips.filter((clip) => clip.first_pass).length >= 5 ? ["first_pass_5"] : []),
-      ...(clips.some(({ views }) => views >= 10_000) ? ["views_10k"] : []),
-      ...(clips.length >= 10 && FIRST_PASS[index] >= 0.8 ? ["clean_10"] : []),
-      ...(stats.length === 3 ? ["multi_artist"] : []),
-      ...(EARLIER[index] ?? []),
-    ];
-    return { id, index, stats: stats.map((row) => ({ ...row, level })), codes };
+    return { id, index, stats: stats.map((row) => ({ ...row, level })) };
   });
 
   await write(() => db.from("clipper_stats").upsert(people.flatMap(({ stats }) => stats)));
-  await write(() =>
-    db.from("clipper_achievements").upsert(
-      people.flatMap(({ id, index, codes }) =>
-        codes.map((achievement_code, i) => ({
-          clipper_id: id,
-          achievement_code,
-          unlocked_at: daysAgo(2 + index + 9 * (codes.length - i)),
-        })),
-      ),
-    ),
-  );
   const closed = PERSONAS[1];
   const members = people.flatMap(({ id, stats }) =>
     stats.map(({ campaign_id }) => ({

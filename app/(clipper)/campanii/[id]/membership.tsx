@@ -28,11 +28,11 @@ export function Membership({ campaign, viewer, status }: Props) {
     const db = createClient();
     let active = true;
     // Confirm the current row on (re)connect in case a decision arrived before subscription.
-    async function checkDecision() {
+    const checkDecision = async () => {
       const { data, error } = await db.from("campaign_members").select("status")
         .eq("campaign_id", id).eq("clipper_id", clipperId).maybeSingle();
       if (active && !error && data?.status !== status) router.refresh();
-    }
+    };
 
     const channel = db.channel(`application:${id}:${clipperId}`)
       .on("postgres_changes", {

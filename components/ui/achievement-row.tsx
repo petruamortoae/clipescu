@@ -1,9 +1,8 @@
-import type { Tables } from "@/types/database";
 import { cn } from "@/lib/utils";
-import { AchievementIcon } from "./achievement-icon";
+import { AchievementIcon, type Achievement } from "./achievement-icon";
 
 export type AchievementRowProps = {
-  achievements: Tables<"achievements">[];
+  achievements: Achievement[];
   max?: number;
   className?: string;
 };

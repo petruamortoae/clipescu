@@ -78,7 +78,7 @@ function Profile({ profile }: { profile: ClipperProfile }) {
                 <AchievementIcon achievement={achievement} unlocked />
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{achievement.title}</p>
-                  <p className="text-sm text-muted">{achievement.description}</p>
+                  <p className="text-sm text-muted">{achievement.indicator}</p>
                 </div>
                 {unlockedAt && (
                   <time dateTime={unlockedAt} className="shrink-0 text-sm text-muted">

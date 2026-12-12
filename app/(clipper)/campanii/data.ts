@@ -114,8 +114,8 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
     queuedJobs("prompt_clip", pending.filter((row) => row.status !== "failed").map((row) => row.id)),
     queuedJobs("review_submission", uploads.filter((row) =>
       row.status === "uploaded" || row.status === "reviewing").map((row) => row.id)),
-    standings.data.length ? db.from("achievements").select("code, title, description, icon, sort").order("sort") : null,
-    standings.data.length ? db.from("clipper_achievements").select("clipper_id, achievement_code")
+    standings.data.length ? db.from("achievements").select("code, title, indicator, sort").order("sort") : null,
+    standings.data.length ? db.from("clipper_achievements").select("clipper_id, achievement_code").gte("tier", 0)
       .in("clipper_id", standings.data.map((s) => s.clipper_id)) : null,
   ]);
   if (catalog?.error || unlocked?.error) throw new Error("Nu am putut încărca lista de Achievements.");

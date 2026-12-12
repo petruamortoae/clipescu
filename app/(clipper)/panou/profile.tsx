@@ -43,7 +43,7 @@ export async function Profile({ publicId }: { publicId?: string }) {
               <strong className={a.unlocked ? "text-text" : "text-muted"}>{a.title}</strong>
               <p className="text-xs text-muted">{a.unlocked && a.date
                 ? "Deblocat pe " + new Date(a.date).toLocaleDateString("ro-RO", { timeZone: "Europe/Bucharest" })
-                : a.description}</p>
+                : a.indicator}</p>
             </li>
           ))}
         </ul>

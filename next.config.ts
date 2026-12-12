@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   // the optimizer: no host allowlist to maintain and no image work on the server.
   images: { unoptimized: true },
   experimental: {
+    // Hostinger's build server blocks the loopback sockets that child processes need.
+    turbopackPluginRuntimeStrategy: "workerThreads",
     serverActions: {
       // Production sits behind Hostinger's reverse proxy.
       allowedOrigins: ["clipescu.ro", "www.clipescu.ro"],

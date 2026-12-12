@@ -30,8 +30,9 @@ export async function standings(db: Client, campaignId: string) {
 
 export async function leaderboardAwards(db: Client, ids: string[]) {
   const [catalog, awards] = await Promise.all([
-    db.from("achievements").select("code, title, description, icon, sort").order("sort"),
-    ids.length ? db.from("clipper_achievements").select("clipper_id, achievement_code").in("clipper_id", ids) : null,
+    db.from("achievements").select("code, title, indicator, sort").order("sort"),
+    ids.length ? db.from("clipper_achievements").select("clipper_id, achievement_code").gte("tier", 0)
+      .in("clipper_id", ids) : null,
   ]);
   return { catalog: rows(catalog), awards: awards ? rows(awards) : [] };
 }

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { notFound, redirect } from "next/navigation";
+import { lastTierDate } from "@/lib/achievements/tiers";
 import { rows } from "@/lib/points/activity";
 import { levelProgress } from "@/lib/points/rules";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -33,10 +34,10 @@ export async function totalsFor(db: Client, id: string) {
 
 async function achievementsFor(db: Client, id: string) {
   const [all, unlocked] = await Promise.all([
-    db.from("achievements").select("code, title, description, icon, sort").order("sort"),
-    db.from("clipper_achievements").select("achievement_code, unlocked_at").eq("clipper_id", id),
+    db.from("achievements").select("code, title, indicator, sort").order("sort"),
+    db.from("clipper_achievements").select("achievement_code, tier, tier_dates").eq("clipper_id", id).gte("tier", 0),
   ]);
-  const codes = new Map(rows(unlocked).map((a) => [a.achievement_code, a.unlocked_at]));
+  const codes = new Map(rows(unlocked).map((a) => [a.achievement_code, lastTierDate(a)]));
   return rows(all).map((a) => ({ ...a, unlocked: codes.has(a.code), date: codes.get(a.code) ?? null }));
 }
 

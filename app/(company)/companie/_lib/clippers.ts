@@ -1,3 +1,4 @@
+import { lastTierDate } from "@/lib/achievements/tiers";
 import { isSuspicious } from "@/lib/score/results";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Tables } from "@/types/database";
@@ -32,7 +33,8 @@ export async function clipperSummaries(ids: string[]): Promise<ClipperSummary[]>
     db.from("clipper_stats").select("clipper_id, level").in("clipper_id", ids),
     db
       .from("clipper_achievements")
-      .select("clipper_id, unlocked_at, achievements(*)")
+      .select("clipper_id, tier, tier_dates, achievements(*)")
+      .gte("tier", 0)
       .in("clipper_id", ids),
     db
       .from("submissions")
@@ -70,7 +72,7 @@ export async function clipperSummaries(ids: string[]): Promise<ClipperSummary[]>
         : null,
       achievements: unlocked
         .data!.filter((row) => row.clipper_id === id)
-        .map((row) => ({ ...row.achievements, unlockedAt: row.unlocked_at }))
+        .map((row) => ({ ...row.achievements, unlockedAt: lastTierDate(row) }))
         .sort((a, b) => a.sort - b.sort),
     };
   });

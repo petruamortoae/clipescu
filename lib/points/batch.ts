@@ -1,5 +1,4 @@
 import type { TablesInsert } from "@/types/database";
-import { checkAchievements } from "../achievements/award";
 import { prepareMissions } from "../missions/update";
 import { buildActivity, rankIn, rows, type Admin } from "./activity";
 import { clipEventPlan } from "./events";
@@ -29,7 +28,7 @@ export async function recomputeBatch(db: Admin, changed: Pair[]) {
   const pairs = new Map(changed.map((row) => [key(row), row]));
   const ids = [...new Set(changed.map((row) => row.clipper_id))];
   const campaigns = [...new Set(changed.map((row) => row.campaign_id))];
-  const [profiles, terms, clips, totals, existing, missions, progress, awards, events] = await Promise.all([
+  const [profiles, terms, clips, totals, existing, missions, progress, events] = await Promise.all([
     db.from("profiles").select("id, display_name").in("id", ids).eq("role", "clipper"),
     db.from("campaigns").select("id, artist_slug, min_views_threshold, max_paid_views_per_clip, rate_per_1k_ron, campaign_points"),
     db.from("submissions")
@@ -41,7 +40,6 @@ export async function recomputeBatch(db: Admin, changed: Pair[]) {
     db.from("clipper_stats").select("clipper_id, campaign_id, points, verified_views, level, streak_days"),
     db.from("missions").select("id, campaign_id, code, target, reward_points").in("campaign_id", campaigns),
     db.from("mission_progress").select("clipper_id, mission_id, progress, completed_at").in("clipper_id", ids),
-    db.from("clipper_achievements").select("clipper_id, achievement_code").in("clipper_id", ids),
     readEvents(db, ids, campaigns),
   ]);
 
@@ -117,7 +115,6 @@ export async function recomputeBatch(db: Admin, changed: Pair[]) {
   })));
   if (saved.error) throw saved.error;
 
-  const unlocked = rows(awards);
   await Promise.all(ids.map(async (id) => {
     const snapshot = activity.get(id)!;
     const level = levels.get(id)!;
@@ -128,9 +125,5 @@ export async function recomputeBatch(db: Admin, changed: Pair[]) {
         .eq("clipper_id", id).in("campaign_id", stale.map((s) => s.campaign_id));
       if (error) throw error;
     }
-    const codes = new Set(unlocked.filter((a) => a.clipper_id === id).map((a) => a.achievement_code));
-    const best = Math.max(0, ...snapshot.records.map((s) => s.verified));
-    if (!codes.has("first_clip") || (best > 10000 && !codes.has("views_10k")) ||
-      (best > 100000 && !codes.has("views_100k"))) await checkAchievements(id, snapshot);
   }));
 }
