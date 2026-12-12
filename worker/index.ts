@@ -60,8 +60,7 @@ async function claim(): Promise<Tables<"jobs"> | null> {
 function describe(error: unknown): string {
   if (error instanceof JobError) return error.message;
   if (error instanceof ZodError) return "Job cu date invalide.";
-  const detail = error instanceof Error ? error.message : String(error);
-  return `Eroare neașteptată: ${detail.slice(0, 300)}`;
+  return "Prelucrarea s-a oprit neașteptat. Verifică internetul pe laptopul cu workerul și încearcă din nou.";
 }
 
 /**

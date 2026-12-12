@@ -35,8 +35,12 @@ export function ReviewQueue({ queue }: { queue: QueueItem[] }) {
 
   useLiveRefresh("submissions");
 
-  const waiting = queue.filter((item) => !decided.some((other) => other.item.id === item.id));
-  const items = [...waiting.map((item) => ({ item, result: null })), ...decided].sort((a, b) =>
+  // A rejected clip that the clipper contests comes back: it needs a new decision.
+  const done = decided.filter(
+    ({ item }) => !queue.some((other) => other.id === item.id && other.appealed !== item.appealed),
+  );
+  const waiting = queue.filter((item) => !done.some((other) => other.item.id === item.id));
+  const items = [...waiting.map((item) => ({ item, result: null })), ...done].sort((a, b) =>
     a.item.createdAt.localeCompare(b.item.createdAt),
   );
 
@@ -68,11 +72,14 @@ export function ReviewQueue({ queue }: { queue: QueueItem[] }) {
       >
         {items.map(({ item, result }) => (
           <ReviewCard
-            key={item.id}
+            key={`${item.id} ${item.appealed}`}
             item={item}
             result={result}
             onDecided={(next) => {
-              setDecided((all) => [...all, { item, result: next }]);
+              setDecided((all) => [
+                ...all.filter((other) => other.item.id !== item.id),
+                { item, result: next },
+              ]);
               router.refresh();
             }}
           />

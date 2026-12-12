@@ -12,7 +12,7 @@ export type Clip = Pick<
   | "id" | "source_video_id" | "status" | "start_s" | "end_s" | "title" | "hook_text"
   | "pick_reason" | "path_captioned" | "thumbnail_path"
 >;
-export type Job = Pick<Tables<"jobs">, "id" | "type" | "status" | "error" | "created_at"> & {
+export type Job = Pick<Tables<"jobs">, "id" | "type" | "status" | "error" | "created_at" | "started_at"> & {
   source: string | null;
 };
 export type Source = {
@@ -42,7 +42,7 @@ export async function loadSources(
   const [jobs, clips] = await Promise.all([
     supabase
       .from("jobs")
-      .select("id, type, status, error, created_at, source:payload->>source_video_id")
+      .select("id, type, status, error, created_at, started_at, source:payload->>source_video_id")
       // Other types can carry any payload: every signed-in user may queue them.
       .in("type", SOURCE_JOBS)
       .in("payload->>source_video_id", ids)

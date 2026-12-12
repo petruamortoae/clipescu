@@ -45,7 +45,8 @@ export function FansTable({ slug, fans, invited, campaigns }: FansTableProps) {
           <TableHead className="text-right">Pozitive</TableHead>
           <TableHead className="text-right">Citează artistul</TableHead>
           <TableHead className="text-right">Ultima dată</TableHead>
-          <TableHead>
+          {/* relative: keeps the hidden text inside the scrolling table, or the page gets wider. */}
+          <TableHead className="relative">
             <span className="sr-only">Invitație</span>
           </TableHead>
         </TableRow>

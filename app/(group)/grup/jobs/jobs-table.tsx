@@ -65,7 +65,8 @@ export function JobsTable({ jobs }: { jobs: JobRow[] }) {
           <TableHead>Cerut</TableHead>
           <TableHead className="text-right">Durată</TableHead>
           <TableHead>Eroare</TableHead>
-          <TableHead>
+          {/* relative: keeps the hidden text inside the scrolling table, or the page gets wider. */}
+          <TableHead className="relative">
             <span className="sr-only">Acțiuni</span>
           </TableHead>
         </TableRow>

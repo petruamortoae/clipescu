@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@/app/(company)/companie/_lib/listen";
 import { createClient } from "@/lib/supabase/client";
 import type { Database } from "@/types/database";
 
@@ -47,22 +48,23 @@ export function useLiveClips<T>(
       clearTimeout(timer);
       timer = setTimeout(refresh, 250);
     };
-    const channel = supabase
-      .channel(`campaign-${campaignId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "library_clips", filter: `campaign_id=eq.${campaignId}` },
-        soon,
-      )
-      .on("postgres_changes", { event: "*", schema: "public", table: "jobs" }, soon)
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") soon();
-      });
+    const stop = listen(
+      (client) =>
+        client
+          .channel(`campaign-${campaignId}`)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "library_clips", filter: `campaign_id=eq.${campaignId}` },
+            soon,
+          )
+          .on("postgres_changes", { event: "*", schema: "public", table: "jobs" }, soon),
+      soon,
+    );
     return () => {
       clearTimeout(timer);
-      void supabase.removeChannel(channel);
+      stop();
     };
-  }, [supabase, campaignId, refresh]);
+  }, [campaignId, refresh]);
 
   const active = isActive(data);
   useEffect(() => {

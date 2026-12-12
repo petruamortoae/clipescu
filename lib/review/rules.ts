@@ -123,10 +123,14 @@ export function checkCredits(
   if (missing.length === 0) {
     return { rule: "credits", pass: true, detail: "Descrierea îi numește corect." };
   }
+  const list = missing.map((name) => `„${name}”`).join(" și ");
   return {
     rule: "credits",
     pass: false,
-    detail: `Din descriere lipsește ${missing.map((name) => `„${name}”`).join(" și ")}. Adaugă și trimite din nou.`,
+    detail:
+      missing.length === 1
+        ? `Din descriere lipsește ${list}. Adaugă numele și trimite din nou.`
+        : `Din descriere lipsesc ${list}. Adaugă-le și trimite din nou.`,
   };
 }
 

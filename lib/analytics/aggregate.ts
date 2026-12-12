@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { campaignLift, earnings, isSuspicious } from "@/lib/score/results";
 import type { Database, Enums, Json } from "@/types/database";
 import { cityName } from "./cities";
-import { count, HOOKS, HOUR_BLOCKS, LENGTHS, MOMENTS, percent, PLATFORMS } from "./labels";
+import { countOf, HOOKS, HOUR_BLOCKS, LENGTHS, MOMENTS, percent, PLATFORMS } from "./labels";
 
 type Client = SupabaseClient<Database>;
 
@@ -310,7 +310,7 @@ function explain(clip: ClipStats, usual: Usual, good: boolean): string {
     },
   ].sort((a, b) => b.weight - a.weight);
   if (best.weight > 0.05) return best.text;
-  return good ? `A ajuns la ${count(clip.views)} de vizualizări.` : "Mai puține vizualizări decât restul.";
+  return good ? `A ajuns la ${countOf(clip.views, "vizualizări")}.` : "Mai puține vizualizări decât restul.";
 }
 
 function summarize(slug: string, campaigns: CampaignData[]) {
@@ -327,7 +327,7 @@ function summarize(slug: string, campaigns: CampaignData[]) {
   const cities = getArtistCities(clips);
   const usual = usualClip(clips);
   const ranked = clips
-    .filter((clip) => clip.score !== null)
+    .filter((clip) => clip.score !== null && clip.views > 0)
     .sort((a, b) => b.score! - a.score!);
   const row = (good: boolean) => (clip: ClipStats) => ({
     id: clip.id,
