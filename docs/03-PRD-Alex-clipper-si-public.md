@@ -166,3 +166,7 @@ This replaces A3.9 and A3.13.
 - Seed as in section 26.6.
 
 Order: icons build, import, engine for the five simplest metrics (Primul Cut, Din Prima, Multi-Artist, Fan Adevarat, Da mai departe), the icon component and the profile grid. Then competition trophies with `finalizeCampaign`. Special trophies last; for the demo their values can come from the seed.
+
+## v1.7: points rules changed
+
+Section 27 of the shared PRD replaces requirements A3.1 to A3.3 where they differ: no cap on view points, no `own_angle` bonus, `settleDay` at 00:00 Europe/Bucharest, impact bonus inside `finalizeCampaign`, and the button "Simuleaza miezul noptii".

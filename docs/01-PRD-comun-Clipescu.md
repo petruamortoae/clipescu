@@ -1,6 +1,6 @@
 # Clipescu: shared PRD (contract for both builders)
 
-Version 1.6, 12 December 2026. Change from 1.5: achievements now follow the team's catalogue docs/Clipescu-Trofee.xlsx, 14 trophies with 6 tiers each (section 26). Change from 1.4: clippers dashboard, full clipper profile, data-driven achievements with custom icons, game-style interaction (section 25). Change from 1.3: fan map and top fans (section 24). Change from 1.2: achievements named (section 23.3). Change from 1.1: campaign points, achievements, campaign applications, animation rules (section 23). Change from 1.0: analytics added (section 22, schema additions in section 15, seed in section 17). Event: HACKSTAGE, Bucharest, 12 to 13 December 2026. Track: Fans & Audience.
+Version 1.7, 12 December 2026. Change from 1.6: new points rules (section 27). Change from 1.5: achievements now follow the team's catalogue docs/Clipescu-Trofee.xlsx, 14 trophies with 6 tiers each (section 26). Change from 1.4: clippers dashboard, full clipper profile, data-driven achievements with custom icons, game-style interaction (section 25). Change from 1.3: fan map and top fans (section 24). Change from 1.2: achievements named (section 23.3). Change from 1.1: campaign points, achievements, campaign applications, animation rules (section 23). Change from 1.0: analytics added (section 22, schema additions in section 15, seed in section 17). Event: HACKSTAGE, Bucharest, 12 to 13 December 2026. Track: Fans & Audience.
 
 This file is the contract. Both builders (Petru with Claude, Alex with ChatGPT) give it to their AI tool together with their own PRD (02 or 03). Nothing in this file changes during the 24 hours without both builders agreeing out loud.
 
@@ -1057,3 +1057,80 @@ The icon files are static PNGs. The motion for the top three tiers is done in co
 ### 26.6 Demo data
 
 The 12 seeded clippers get stored values that spread across all tiers, including one clipper with a Legendar and one with an Exclusiv, so every animation can be shown. Veteran and Founding Member use stored values, because the demo has no months of history. Two clippers sit one step below a new tier in the open campaign, so a single approved clip on stage triggers a tier change.
+
+## 27. Points rules v1.7
+
+This section replaces the points table in section 16 and every later mention of the same rules. Cash rules (threshold, cap on paid views) do not change: the cap removed here is only the cap on points.
+
+### 27.1 What gives points
+
+| Kind | Rule | When it is awarded |
+|---|---|---|
+| `views` | 1 point per 100 verified views. No cap. | Continuously, at every metrics reading, for as long as the clip keeps getting views |
+| `first_pass` | +50 for a clip approved on the first try | At approval |
+| `campaign_clip` | the campaign's `campaign_points`, once per clip that is approved and passes `min_views_threshold` | When the clip passes the threshold |
+| `mission` | the mission's `reward_points` | When the clipper claims the finished mission |
+| `streak_bonus` | daily bonus, section 27.3 | At 00:00 Romania time |
+| `impact_bonus` | end of campaign bonus, section 27.4 | When the campaign ends |
+| `violation` | -100 for a rejection on `banned` or `meaning` | At rejection |
+
+Removed: the +100 for a clip made from the clipper's own prompt (`own_angle`). Removed: the cap of 5,000 view points per clip.
+
+### 27.2 View points
+
+At every metrics reading of a submission that is approved, posted and not fraud-flagged:
+`due = floor(verified_views / 100)`; award `due - already_awarded` as a `views` event; store the running total on the submission.
+
+A fraud-flagged submission earns no view points while flagged. If the flag is cleared by a human, the next reading awards everything that is due.
+
+### 27.3 Streak bonus
+
+A day counts as a posting day when the clipper has at least one approved clip posted on that calendar day, Europe/Bucharest. The streak is per clipper, across all campaigns, and breaks on the first day without a posted clip.
+
+Settlement runs once a day at 00:00 Europe/Bucharest for the day that just ended:
+
+1. `base` = the clipper's `views` points plus `first_pass` points earned during that day. Campaign points, mission points and penalties are not part of the base.
+2. Streak length = consecutive posting days ending with that day.
+3. Multiplier: 1.2 when the streak length is 3, 4, 5 or 6; 1.5 when it is 7 or more; otherwise 1.
+4. Award `round(base * (multiplier - 1))` as one `streak_bonus` event dated that day.
+
+So the first bonus arrives when the third consecutive posting day ends, and the 1.5 multiplier starts when the seventh consecutive posting day ends and stays for as long as the streak continues.
+
+Idempotency: one settlement row per clipper per day; running the settlement twice changes nothing.
+
+### 27.4 Impact bonus
+
+Awarded once, when the campaign ends (`finalizeCampaign`). A clipper whose superfan score in that campaign is above the campaign median receives `round(0.25 * P)` as one `impact_bonus` event, where P is the clipper's points in that campaign from `views`, `first_pass` and `campaign_clip`. Final ranks are computed after this bonus.
+
+### 27.5 Schema
+
+```sql
+alter table submissions add column view_points_awarded int not null default 0;
+alter table point_events add column day date;            -- Bucharest calendar day of the event
+alter table profiles
+  add column streak_days int not null default 0,
+  add column streak_last_day date;
+
+create table daily_settlements (
+  clipper_id uuid references profiles(id) on delete cascade,
+  day date not null,
+  base_points int not null,
+  streak_length int not null,
+  multiplier numeric not null,
+  bonus_points int not null,
+  created_at timestamptz default now(),
+  primary key (clipper_id, day));
+```
+
+### 27.6 Where it runs
+
+- `lib/points/rules.ts`: pure functions `viewPointsDue`, `streakMultiplier`, `impactBonus`, with unit tests.
+- `lib/points/settle.ts`: `settleDay(day)` for all clippers. The worker calls it at 00:00 Europe/Bucharest.
+- Group demo page: a button "Simuleaza miezul noptii" that runs `settleDay` for today, so the bonus can be shown on stage without waiting. It also writes the `clipper_events` rows, so the points fly into the XP bar.
+- Seed: one clipper with a streak of 2 and one with a streak of 6, both with a posted clip today, so one settlement shows both the 1.2 and the 1.5 multiplier.
+
+### 27.7 UI
+
+- Clipper dashboard: the streak flame shows the current streak and the multiplier that applies tonight ("x1,2 la miezul noptii"). The points feed lists the bonus as "+84 Bonus de serie, ziua 3".
+- Campaign page: a line for clippers above the median, "Esti peste media campaniei. La final primesti +25% la puncte."
+- Rules page: the table in 27.1 in Romanian.

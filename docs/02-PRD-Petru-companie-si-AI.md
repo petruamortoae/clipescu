@@ -172,3 +172,7 @@ Order: table view first (it is the fastest and already useful), then cards, then
 - P5.9 Clippers dashboard: the matrix has 14 columns, one per trophy, with cells in the tier colour; add the filters "has trophy" and "tier at least". Icons in the table and matrix are static.
 - P5.10 Group demo page: add the button "Incheie campania", which calls Alex's `finalizeCampaign(campaignId)`.
 - Your review handler must keep `first_pass` correct and the simulator must keep `shares` filled, because Din Prima and Da mai departe depend on them.
+
+## v1.7: points rules changed
+
+See section 27 of the shared PRD. The cap on view points and the +100 for own-prompt clips are gone; streak and impact bonuses are settled at midnight and at campaign end.
