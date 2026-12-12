@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import { ensureDefaultMissions } from "@/lib/missions/defaults";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireStaff } from "../../_lib/access";
 
 const text = (max: number, label = "Textul") =>
@@ -33,7 +35,7 @@ const formSchema = z.object({
 const plain = (value: string) =>
   value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Creates a draft campaign of the caller's own company. */
+/** Creates a draft campaign of the caller's own company, with the default missions. */
 export async function createCampaign(
   form: FormData,
 ): Promise<{ id: string; error: null } | { id: null; error: string }> {
@@ -53,7 +55,13 @@ export async function createCampaign(
       .insert({ ...parsed.data, company_id: profile.company_id, artist_slug, code })
       .select("id")
       .single();
-    if (data) return { id: data.id, error: null };
+    if (data) {
+      // Service role: the campaign was just created by its owner, and a company only reads
+      // missions. The launch adds them again if this fails, so the draft is kept.
+      const missions = await ensureDefaultMissions(createAdminClient(), data.id);
+      if (missions.error) console.error("createCampaign missions failed:", missions.error);
+      return { id: data.id, error: null };
+    }
     if (error.code !== "23505") break;
   }
   return { id: null, error: "Nu am putut salva campania. Încearcă din nou." };

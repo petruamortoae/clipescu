@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { homeForRole } from "@/lib/supabase/roles";
+import { homeForRole, rolesForPath } from "@/lib/supabase/roles";
 import { createClient } from "@/lib/supabase/server";
 import { displayName } from "./display-name";
+import { returnPath } from "./return-path";
 
 const credentials = z.object({
   email: z.string().trim().pipe(z.email("Introdu o adresă de e-mail validă.")),
@@ -87,5 +88,8 @@ export async function authenticate(
     }
   }
 
-  redirect(homeForRole(profile.data?.role ?? "clipper"));
+  const role = profile.data?.role ?? "clipper";
+  // Validated again here: the field comes from the browser. Public pages are a clipper's return target only.
+  const next = returnPath(form.get("next"));
+  redirect(next && (rolesForPath(next) ?? ["clipper"]).includes(role) ? next : homeForRole(role));
 }

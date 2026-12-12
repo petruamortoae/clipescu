@@ -19,9 +19,14 @@ import { LaunchPanel, type Campaign } from "./launch-panel";
 const isCutting = (clip: LibraryClip) => ["pending", "processing"].includes(clip.status);
 const anyCutting = (clips: LibraryClip[]) => clips.some(isCutting);
 
-type LibraryViewProps = { campaign: Campaign; initialClips: LibraryClip[] };
+type LibraryViewProps = {
+  campaign: Campaign;
+  initialClips: LibraryClip[];
+  /** An ended campaign whose end stopped halfway: no final rank was written. */
+  unfinished: boolean;
+};
 
-export function LibraryView({ campaign, initialClips }: LibraryViewProps) {
+export function LibraryView({ campaign, initialClips, unfinished }: LibraryViewProps) {
   const router = useRouter();
   const {
     data: clips,
@@ -54,7 +59,7 @@ export function LibraryView({ campaign, initialClips }: LibraryViewProps) {
 
   return (
     <>
-      {campaign.status !== "ended" && <LaunchPanel campaign={campaign} approved={approved} />}
+      {(campaign.status !== "ended" || unfinished) && <LaunchPanel campaign={campaign} approved={approved} />}
 
       {clips.length === 0 && (
         <EmptyState

@@ -152,7 +152,8 @@ export default function RulesPage() {
             </ul>
             <p>Dacă limita este de 3 clipuri, la Aur și Platină poți încărca 5. Contează toate încărcările,
               inclusiv cele respinse. Ziua se schimbă la miezul nopții, ora Bucureștiului.</p>
-            <p>Recompensele cer nivelul și punctajul afișate, în limita stocului. Ele sunt un bonus pe lângă câștiguri.
+            <p>Recompensele cer nivelul și punctajul afișate, în limita stocului. Punctele nu se consumă când revendici
+              o recompensă. Recompensele sunt un bonus pe lângă câștiguri.
               Achievements rămân pe profil după deblocare.</p>
           </section>
 

@@ -4,14 +4,22 @@ import { DemoRibbon } from "@/components/ui/demo-ribbon";
 import { MotionProvider } from "@/components/ui/motion-provider";
 import { PointerEffects } from "@/components/ui/pointer-effects";
 import { Toaster } from "@/components/ui/toast";
+import { siteUrl } from "./site-url";
 import "./globals.css";
 
 // latin-ext carries the Romanian diacritics (ă, ș, ț).
 const outfit = Outfit({ variable: "--font-outfit", subsets: ["latin", "latin-ext"] });
 
+const description = "Fă clipuri scurte cu artiști și postează-le pe TikTok, Reels sau Shorts. Câștigi din vizualizări verificate și strângi puncte pentru recompense.";
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
+  metadataBase: new URL(siteUrl),
   title: { default: "Clipescu", template: "%s | Clipescu" },
+  description,
+  // The image comes from app/opengraph-image.tsx, for every page that does not set its own
+  // openGraph. No title or description here: each page's own are used for the share card.
+  openGraph: { type: "website", locale: "ro_RO", siteName: "Clipescu" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = { themeColor: "#0b0b0f" };

@@ -29,6 +29,8 @@ const number = new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 1 });
 type Props = {
   campaign: PublicCampaign; initial: Entry[]; guests: string[]; awards: Awards; winner: Winner;
   screen: boolean; demo: boolean; drive: boolean; joinUrl: string | null;
+  /** A real account, not a QR guest: /join would only show it a lock screen. */
+  signedIn: boolean;
   /** The clipper on this phone. Null for visitors and on the big screen. */
   clipperId: string | null;
 };
@@ -99,13 +101,13 @@ function WeeklyClip({ winner, entries }: { winner: Winner; entries: Entry[] }) {
   );
 }
 
-export function Board({ campaign, initial, guests, awards, winner, screen, demo, drive, joinUrl, clipperId }: Props) {
+export function Board({ campaign, initial, guests, awards, winner, screen, demo, drive, joinUrl, signedIn, clipperId }: Props) {
   const { entries, previous, newcomers, connected } = useRanking(campaign.id, initial, guests);
   useRankToast(entries, clipperId);
   const reduced = useReducedMotion();
   const router = useRouter();
   const base = "/clasament/" + campaign.code;
-  const join = "/join/" + campaign.code;
+  const join = signedIn ? "/campanii/" + campaign.id : "/join/" + campaign.code;
   const open = campaign.status === "live" && !campaign.requires_approval;
   const shown = screen ? entries.slice(0, 10) : entries;
   const fresh = new Set(newcomers);

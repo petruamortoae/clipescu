@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
@@ -80,6 +81,34 @@ export function Membership({ campaign, viewer, status }: Props) {
           <p className="font-medium text-danger">Cererea ta a fost respinsă.</p>
         )}
         <p className="text-sm text-muted">Poți viziona clipurile. Descărcările și încărcările sunt disponibile doar după acceptare.</p>
+      </div>
+    );
+  }
+
+  // Only clippers join campaigns. The other roles get the reason instead of a button that sends them away.
+  if (viewer && viewer.role !== "clipper") {
+    return (
+      <p role="note" className="text-sm text-muted">
+        {viewer.role === "company"
+          ? "Ești autentificat cu un cont de companie. Doar clipperii pot intra în campanii."
+          : "Ești autentificat cu un cont de administrator. Doar clipperii pot intra în campanii."}
+      </p>
+    );
+  }
+  if (!viewer) {
+    // Sign-in comes back to this campaign instead of the list.
+    const next = encodeURIComponent("/campanii/" + id);
+    return (
+      <div className="flex flex-col gap-3 sm:items-start">
+        <Button asChild className="min-h-12 w-full sm:w-auto">
+          <Link href={"/login?next=" + next}>
+            {approval && <LockKeyhole size={16} aria-hidden />}
+            {approval ? "Aplică la campanie" : "Intră în campanie"}
+          </Link>
+        </Button>
+        <p className="text-sm text-muted">
+          Intră în cont sau <Link className="font-medium text-primary" href={"/inregistrare?next=" + next}>creează unul</Link>, apoi revii la această campanie.
+        </p>
       </div>
     );
   }

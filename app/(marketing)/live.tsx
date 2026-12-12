@@ -16,15 +16,34 @@ import { cn } from "@/lib/utils";
 import { Kicker, container, heading, pill, takesDe } from "./brand";
 import type { Landing } from "./data";
 
+/** The three totals move slowly: one refresh of the page every five minutes is enough. */
+const REFRESH_MS = 5 * 60 * 1000;
+
 export function LiveNumbers({ numbers }: Pick<Landing, "numbers">) {
   const router = useRouter();
   useEffect(() => {
-    // Reconcile public totals and the catalog together, not for each Realtime row.
-    const refresh = () => { if (!document.hidden) router.refresh(); };
-    const timer = window.setInterval(refresh, 20000);
+    // Reconcile public totals and the catalog together, not for each Realtime row. The top five
+    // has its own live channel, so the rest of the page only needs a rare refresh.
+    // One timer, set again after each refresh: no fixed schedule that a late tick could fall behind.
+    let last = Date.now();
+    let timer = 0;
+    const plan = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, Math.max(0, last + REFRESH_MS - Date.now()));
+    };
+    const refresh = () => {
+      // A hidden tab waits for its return: the handler below refreshes it if the time has passed.
+      if (document.hidden) return;
+      if (Date.now() - last >= REFRESH_MS) {
+        last = Date.now();
+        router.refresh();
+      }
+      plan();
+    };
+    plan();
     document.addEventListener("visibilitychange", refresh);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [router]);

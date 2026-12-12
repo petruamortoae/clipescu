@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { CompanyHeader } from "@/app/(company)/companie/_components/company-header";
-import { Button } from "@/components/ui/button";
 import { ClipperBar } from "./_components/clipper-bar";
+import { LoginLink } from "./_components/login-link";
 import { getSession } from "./campanii/data";
 
 /**
@@ -11,7 +12,10 @@ import { getSession } from "./campanii/data";
 export default async function ClipperLayout({ children }: LayoutProps<"/">) {
   return (
     <>
-      <Header />
+      {/* The header reads the session and its own data: the page's loading screen does not wait for it. */}
+      <Suspense fallback={<div className="h-14 border-b border-border" />}>
+        <Header />
+      </Suspense>
       {children}
     </>
   );
@@ -26,7 +30,7 @@ async function Header() {
           <Link href="/" className="text-lg font-bold tracking-tight">Clipescu</Link>
           <div className="flex items-center gap-5">
             <Link href="/campanii" className="flex min-h-11 items-center text-sm text-muted transition-colors hover:text-text">Campanii</Link>
-            <Button asChild size="sm" variant="secondary"><Link href="/login">Intră în cont</Link></Button>
+            <LoginLink />
           </div>
         </nav>
       </header>

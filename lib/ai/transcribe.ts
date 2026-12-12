@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ffmpeg, findSilences, probeDuration, type Silence } from "@/lib/video/ffmpeg";
@@ -74,6 +75,64 @@ export function cutPoints(duration: number, silences: Silence[]): number[] {
   }
 }
 
+export type TranscribeOptions = {
+  /**
+   * Tries per piece when the network or the API fails for a moment. 3 for a live
+   * review; more for a long video, where a new start pays for every piece again.
+   */
+  attempts?: number;
+  /**
+   * A folder where the answer of every piece is kept. A run that was cut off
+   * (network, Ctrl+C) asks the API only for the pieces it does not have yet. The
+   * caller deletes the folder when the transcript is saved.
+   */
+  keep?: string;
+};
+
+const model = () => process.env.TRANSCRIBE_MODEL || "whisper-1";
+
+/** The same audio asked in the same way gives the same answer. */
+export function pieceKey(
+  audio: Uint8Array,
+  names: string[],
+  language: string | undefined,
+  modelName: string,
+): string {
+  return createHash("sha256")
+    .update(audio)
+    .update(`\0${JSON.stringify([names, language ?? null, modelName])}`)
+    .digest("hex");
+}
+
+/**
+ * The answer kept in `dir` under `key`, or a new one from `ask`, which is then
+ * kept. Keeping is a help only: a folder that cannot be read or written changes
+ * nothing, and without `dir` nothing is kept.
+ */
+export async function remembered<T>(
+  dir: string | undefined,
+  key: string,
+  ask: () => Promise<T>,
+): Promise<T> {
+  if (!dir) return ask();
+  const file = path.join(dir, `${key}.json`);
+  try {
+    return JSON.parse(await readFile(file, "utf8")) as T;
+  } catch {
+    // Not there yet, or cut off while it was written.
+  }
+  const answer = await ask();
+  try {
+    await mkdir(dir, { recursive: true });
+    // Written beside and renamed, so a stop in the middle leaves no half answer.
+    await writeFile(`${file}.part`, JSON.stringify(answer));
+    await rename(`${file}.part`, file);
+  } catch {
+    // The transcript is good without it.
+  }
+  return answer;
+}
+
 /**
  * Speech to text for a video or audio file. `names` are spellings the model should
  * know, for example the artist and the track. Without `language` (an ISO 639-1
@@ -84,6 +143,7 @@ export async function transcribe(
   file: string,
   names: string[] = [],
   language?: string,
+  { attempts = 3, keep }: TranscribeOptions = {},
 ): Promise<Transcript> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "clipescu-audio-"));
   try {
@@ -104,7 +164,11 @@ export async function transcribe(
       const until = points[index + 1];
       const range = ["-ss", String(offset), ...(until ? ["-to", String(until)] : [])];
       await ffmpeg([...range, "-i", "audio.mp3", "-b:a", "64k", piece], dir);
-      const part = await callApi(await readFile(path.join(dir, piece)), names, spoken);
+      const audio = await readFile(path.join(dir, piece));
+      const asked = spoken;
+      const part = await remembered(keep, pieceKey(audio, names, asked, model()), () =>
+        callApi(audio, names, asked, attempts),
+      );
       const shift = <T extends { start: number; end: number }>(value: T): T => ({
         ...value,
         start: value.start + offset,
@@ -174,6 +238,7 @@ async function callApi(
   audio: Buffer<ArrayBuffer>,
   names: string[],
   language: string | undefined,
+  attempts: number,
 ): Promise<Piece> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new JobError("Lipsește OPENAI_API_KEY din .env.local pe laptopul cu workerul.");
@@ -182,7 +247,7 @@ async function callApi(
     const form = new FormData();
     form.append("file", new Blob([audio], { type: "audio/mpeg" }), "audio.mp3");
     // Only whisper-1 returns word timestamps.
-    form.append("model", process.env.TRANSCRIBE_MODEL || "whisper-1");
+    form.append("model", model());
     if (language) form.append("language", language);
     form.append("response_format", "verbose_json");
     form.append("timestamp_granularities[]", "word");
@@ -226,9 +291,9 @@ async function callApi(
       throw new JobError("Contul OpenAI nu mai are credit pentru transcriere.");
     }
     const temporary = status === undefined || status === 429 || status >= 500;
-    if (!temporary || attempt === 3) {
+    if (!temporary || attempt >= attempts) {
       throw new Error(`Transcription failed (${status ?? "network"}): ${reason}`);
     }
-    await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(attempt, 5) * 2000));
   }
 }

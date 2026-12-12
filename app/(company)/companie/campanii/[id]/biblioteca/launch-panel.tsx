@@ -1,15 +1,18 @@
 "use client";
 
-import { Rocket } from "lucide-react";
+import { Flag, Rocket } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Switch } from "radix-ui";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import type { Tables } from "@/types/database";
-import { saveCampaign } from "./actions";
+import { endCampaign, saveCampaign } from "./actions";
 import { campaignSchema } from "./schema";
 
 export type Campaign = Pick<
@@ -25,7 +28,10 @@ function parsePoints(text: string): number {
 
 type LaunchPanelProps = { campaign: Campaign; approved: number };
 
-/** Reward settings and "Lansează campania" (P2.2, P2.5). Once live, only the settings. */
+/**
+ * Reward settings and "Lansează campania" (P2.2, P2.5). Once live, the settings and the end.
+ * For an ended campaign the panel is shown only while its end is unfinished, to finish it.
+ */
 export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
   const router = useRouter();
   const id = useId();
@@ -34,7 +40,10 @@ export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
   const [allowsOriginal, setAllowsOriginal] = useState(campaign.allows_original);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [asking, setAsking] = useState(false);
+  const [ending, startEnding] = useTransition();
   const live = campaign.status === "live";
+  const ended = campaign.status === "ended";
   const changed =
     parsePoints(points) !== campaign.campaign_points || requiresApproval !== campaign.requires_approval ||
     allowsOriginal !== campaign.allows_original;
@@ -61,14 +70,29 @@ export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
     });
   }
 
+  function end() {
+    startEnding(async () => {
+      const result = await endCampaign(campaign.id).catch(() => ({
+        error: "Nu am putut încheia campania. Verifică conexiunea.",
+      }));
+      // The dialog stays open on a failure: a second click finishes the end.
+      if (result.error) return void toast.error(result.error);
+      setAsking(false);
+      toast.success("Campania s-a încheiat. Locurile finale sunt fixe.");
+      router.refresh();
+    });
+  }
+
   return (
     <Card className="gap-6 p-6">
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl font-bold tracking-tight">
-          {live ? "Campania e live." : "Gata de lansare?"}
+          {ended ? "Încheierea nu s-a terminat." : live ? "Campania e live." : "Gata de lansare?"}
         </h2>
         <p className="text-muted">
-          {live
+          {ended
+            ? "Campania s-a oprit, dar bonusul de impact, locurile finale și trofeele nu au fost date încă."
+            : live
             ? campaign.allows_original
               ? approved > 0
                 ? "Clipperii taie din bibliotecă sau filmează clipuri originale cu piesa."
@@ -79,7 +103,7 @@ export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
               : "Aprobă cel puțin un clip sau acceptă conținut original ca să poți lansa."}
         </p>
       </div>
-      <form
+      {!ended && <form
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -155,13 +179,46 @@ export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
           type="submit"
           size={live ? "md" : "lg"}
           variant={live ? "secondary" : "primary"}
-          disabled={pending || (live ? !changed : !canLaunch)}
+          disabled={pending || ending || (live ? !changed : !canLaunch)}
           className="xl:mt-8"
         >
           {!live && <Rocket aria-hidden />}
           {live ? (pending ? "Salvez" : "Salvează") : pending ? "Lansez" : "Lansează campania"}
         </Button>
-      </form>
+      </form>}
+      {(live || ended) && (
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
+          <p className="text-sm text-muted">
+            {ended
+              ? "Apasă încă o dată. Ce s-a dat deja nu se dă a doua oară."
+              : "Când închei campania, clipperii nu mai pot intra și nu mai pot încărca clipuri."}
+          </p>
+          <Button variant={ended ? "primary" : "secondary"} disabled={pending || ending} onClick={() => setAsking(true)}>
+            <Flag aria-hidden />
+            {ended ? "Termină încheierea" : "Încheie campania"}
+          </Button>
+        </div>
+      )}
+      <Dialog open={asking} onOpenChange={(open) => !ending && setAsking(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{ended ? "Termini încheierea campaniei?" : "Închei campania?"}</DialogTitle>
+            <DialogDescription>
+              {ended
+                ? "Se dau bonusul de impact și trofeele, iar locurile finale rămân fixe."
+                : "Clipperii nu mai pot intra și nu mai pot încărca clipuri. Se dau bonusul de impact și trofeele, iar locurile finale rămân fixe. Campania nu mai poate fi redeschisă."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="ghost" disabled={ending}>Renunță</Button>
+            </DialogClose>
+            <Button disabled={ending} onClick={end}>
+              {ending ? "Se încheie…" : ended ? "Termină" : "Încheie"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

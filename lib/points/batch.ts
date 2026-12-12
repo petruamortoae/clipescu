@@ -1,7 +1,8 @@
 import type { Tables } from "@/types/database";
 import { checkAchievements } from "../achievements/award";
 import { missionProgress } from "../missions/update";
-import { buildActivity, rankIn, rows, type Activity, type Admin } from "./activity";
+import { buildActivity, every, rankIn, rows, type Activity, type Admin } from "./activity";
+import { shareBudget } from "./budget";
 import { clipEventPlan, eventId } from "./events";
 import { computePoints, levels, viewPointsDue } from "./rules";
 
@@ -11,7 +12,8 @@ const key = (row: Pair) => row.campaign_id + ":" + row.clipper_id;
 type Terms = Pick<Tables<"campaigns">,
   "id" | "min_views_threshold" | "max_paid_views_per_clip" | "rate_per_1k_ron" | "campaign_points">;
 
-function summarize({ name, records, streak }: Activity, campaign: Terms) {
+// `views` are the newest views of each clip, also of a flagged one.
+function summarize({ name, records, streak }: Activity, campaign: Terms, views: ReadonlyMap<string, number>) {
   const clips = records.filter((row) => row.campaignId === campaign.id);
   const scores = clips.flatMap((clip) => clip.approved && clip.score !== null ? [clip.score] : []);
   const details = clips.map((clip) => ({
@@ -29,7 +31,13 @@ function summarize({ name, records, streak }: Activity, campaign: Terms) {
     earnings_ron: Number(details.reduce((sum, item) => sum + item.earnings, 0).toFixed(2)),
     superfan_score: scores.length ? Number((scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2)) : 0,
   };
-  return { details, stats };
+  // What the flagged clips would earn once the flag is cleared. A rejected clip has nothing here.
+  // Their clipper keeps these lei until the flag is decided, see ./budget.
+  const disputed = Number(clips.filter((clip) => clip.flagged && clip.approved).reduce((sum, clip) => sum + computePoints({
+    status: clip.status, views: views.get(clip.id) ?? 0, threshold: campaign.min_views_threshold,
+    cap: campaign.max_paid_views_per_clip, rate: campaign.rate_per_1k_ron, campaignPoints: campaign.campaign_points,
+  }).earnings, 0).toFixed(2));
+  return { details, stats, disputed };
 }
 
 // The view points are counted in the database, one row per reading. The running total is on the clip.
@@ -55,9 +63,9 @@ export async function recomputeBatch(db: Admin, changed: Pair[], seen = false) {
   const pairs = new Map(changed.map((row) => [key(row), row]));
   const ids = [...new Set(changed.map((row) => row.clipper_id))];
   const campaigns = [...new Set(changed.map((row) => row.campaign_id))];
-  const [profiles, terms, clips, existing, missions, progress, events] = await Promise.all([
+  const [profiles, terms, clips, existing, missions, progress, events, held] = await Promise.all([
     db.from("profiles").select("id, display_name").in("id", ids).eq("role", "clipper"),
-    db.from("campaigns").select("id, artist_slug, min_views_threshold, max_paid_views_per_clip, rate_per_1k_ron, campaign_points"),
+    db.from("campaigns").select("id, artist_slug, min_views_threshold, max_paid_views_per_clip, rate_per_1k_ron, campaign_points, budget_ron"),
     db.from("submissions")
       .select("id, clipper_id, campaign_id, library_clip_id, status, first_pass, verdict, created_at, posted_at, view_points_awarded, flag_cleared_at, library_clips(origin, requested_by, campaign_id), scores(total), submission_metrics(views, likes, comments, shares)")
       .in("clipper_id", ids).in("status", ["posted", "approved", "rejected"])
@@ -67,10 +75,14 @@ export async function recomputeBatch(db: Admin, changed: Pair[], seen = false) {
     db.from("missions").select("id, campaign_id, code, target").in("campaign_id", campaigns),
     db.from("mission_progress").select("clipper_id, mission_id, progress, completed_at").in("clipper_id", ids),
     readEvents(db, ids, campaigns),
+    // What every clipper of these campaigns holds now, for the budget.
+    every((from, to) => db.from("clipper_stats").select("clipper_id, campaign_id, earnings_ron")
+      .in("campaign_id", campaigns).order("clipper_id").order("campaign_id").range(from, to)),
   ]);
 
   const byCampaign = new Map(rows(terms).map((c) => [c.id, c]));
   const artists = new Map(rows(terms).map((c) => [c.id, c.artist_slug]));
+  const views = new Map(rows(clips).map((s) => [s.id, s.submission_metrics[0]?.views ?? 0]));
   const activity = new Map(rows(profiles).map((profile) => {
     const mine = rows(clips).filter((s) => s.clipper_id === profile.id);
     const owned = new Map<string, string>();
@@ -90,15 +102,28 @@ export async function recomputeBatch(db: Admin, changed: Pair[], seen = false) {
     const snapshot = activity.get(clipper_id);
     const campaign = byCampaign.get(campaign_id);
     if (!snapshot || !campaign) throw new Error("Missing participant or campaign");
-    const { details, stats } = summarize(snapshot, campaign);
+    const { details, stats, disputed } = summarize(snapshot, campaign, views);
     const previous = events.filter((e) => e.clipper_id === clipper_id && e.campaign_id === campaign_id);
     const plan = clipEventPlan(clipper_id, campaign_id, details, previous);
     // A clip that is flagged or no longer posted keeps its points and earns no new ones.
     const readings = details.filter((clip) => viewPointsDue(clip.viewPoints * 100, clip.awarded) > 0);
     // Only for the rank of the missions. The saved total is counted in the database.
-    const views = details.reduce((sum, clip) => sum + Math.max(clip.awarded, clip.viewPoints), 0);
-    return { stats: { ...stats, clipper_id, points: plan.total + views }, changes: plan.changes, readings };
+    const viewPoints = details.reduce((sum, clip) => sum + Math.max(clip.awarded, clip.viewPoints), 0);
+    return { stats: { ...stats, clipper_id, points: plan.total + viewPoints }, disputed, changes: plan.changes, readings };
   });
+
+  // The campaign budget is the ceiling of what is paid, see ./budget. Until here the earnings are raw.
+  // `save_clipper_stats` applies the same rule again from `earned_ron` and `disputed_ron`, under a lock
+  // per campaign, on what is saved at that moment: two recounts at once cannot both hand out the
+  // same lei. The value counted here is what that function saves where it has no budget rule yet.
+  const earned = new Map(pending.map(({ stats }) => [key(stats), stats.earnings_ron]));
+  for (const id of campaigns) {
+    const counted = pending.filter(({ stats }) => stats.campaign_id === id);
+    const ledger = shareBudget(Number(byCampaign.get(id)?.budget_ron ?? 0),
+      new Map(held.filter((row) => row.campaign_id === id).map((row) => [row.clipper_id, Number(row.earnings_ron)])),
+      counted.map(({ stats, disputed }) => [stats.clipper_id, stats.earnings_ron, disputed] as const));
+    for (const { stats } of counted) stats.earnings_ron = ledger.get(stats.clipper_id) ?? 0;
+  }
 
   const untouched = rows(existing).filter((s) => !pairs.has(key(s)));
   const standings = [...untouched, ...pending.map(({ stats }) => stats)];
@@ -132,7 +157,10 @@ export async function recomputeBatch(db: Admin, changed: Pair[], seen = false) {
   // The trophies need only the clips and the final ranks, so they do not wait for it.
   const [{ error }] = await Promise.all([
     db.rpc("save_clipper_stats", {
-      p_rows: pending.map(({ stats }) => ({ ...stats, streak_days: activity.get(stats.clipper_id)!.streak.current })),
+      p_rows: pending.map(({ stats, disputed }) => ({
+        ...stats, earned_ron: earned.get(key(stats)) ?? 0, disputed_ron: disputed,
+        streak_days: activity.get(stats.clipper_id)!.streak.current,
+      })),
       p_levels: [...levels], p_seen: seen,
     }),
     checkAchievements(ids, db, seen),

@@ -1,6 +1,7 @@
 // P4.4: everything the analytics pages show, from one load per artist or campaign.
 // The database returns the newest metrics per clip; the grouping runs on the server.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { campaignSpend, paidShare } from "@/lib/points/budget";
 import { campaignLift, earnings, isSuspicious } from "@/lib/score/results";
 import type { Database, Enums, Json } from "@/types/database";
 import { cityName } from "./cities";
@@ -31,29 +32,52 @@ function hourBlock(hour: number | null): string | null {
   return hour >= 6 ? "06-12" : null;
 }
 
+/** Most rows the Data API returns at once. */
+const PAGE = 1000;
+/** Ids sent in one request: a longer list does not fit in the address. */
+const CHUNK = 100;
+
+/** All rows of a query, page by page. The query needs a unique order. */
+async function allRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+) {
+  const all: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    all.push(...(data ?? []));
+    if (!data || data.length < PAGE) return all;
+  }
+}
+
 /** Campaigns with their approved and posted clips, newest metrics included. */
 async function loadCampaigns(
   supabase: Client,
   filter: { id?: string; slug?: string; companyId?: string | null },
 ) {
-  let query = supabase
-    .from("campaigns")
-    .select(
-      `id, company_id, code, title, artist_name, artist_slug, status, result_label, budget_ron,
-       rate_per_1k_ron, min_views_threshold, max_paid_views_per_clip,
-       campaign_results(day, value, is_baseline)`,
-    )
-    .order("created_at")
-    .order("code");
-  if (filter.id) query = query.eq("id", filter.id);
-  if (filter.slug) query = query.eq("artist_slug", filter.slug);
-  // Live campaigns are public to read, so RLS alone would mix the companies.
-  if (filter.companyId) query = query.eq("company_id", filter.companyId);
-  const { data: campaigns, error } = await query;
-  if (error) throw new Error(error.message);
+  const campaigns = await allRows((from, to) => {
+    let query = supabase
+      .from("campaigns")
+      .select(
+        `id, company_id, code, title, artist_name, artist_slug, status, result_label, budget_ron,
+         rate_per_1k_ron, min_views_threshold, max_paid_views_per_clip,
+         campaign_results(day, value, is_baseline)`,
+      )
+      .order("created_at")
+      .order("code")
+      .range(from, to);
+    if (filter.id) query = query.eq("id", filter.id);
+    if (filter.slug) query = query.eq("artist_slug", filter.slug);
+    // Live campaigns are public to read, so RLS alone would mix the companies.
+    if (filter.companyId) query = query.eq("company_id", filter.companyId);
+    return query;
+  });
   if (campaigns.length === 0) return [];
 
-  const { data: rows, error: failure } = await supabase
+  const ids = campaigns.map(({ id }) => id);
+  const groups = Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
+  // A campaign can pass 1,000 clips, and the totals below need every one of them.
+  const rows = (await Promise.all(groups.map((group) => allRows((from, to) => supabase
     .from("submissions")
     .select(
       `id, campaign_id, clipper_id, caption, platform, first_pass, moment_type, hook_type, length_s,
@@ -62,12 +86,21 @@ async function loadCampaigns(
          skip_rate, sends, profile_visits, follows, sound_clicks),
        submission_audience(age, gender, cities, traffic), scores(total)`,
     )
-    .in("campaign_id", campaigns.map(({ id }) => id))
+    .in("campaign_id", group)
     .in("status", ["approved", "posted"])
     .order("created_at")
+    .order("id")
     .order("captured_at", { referencedTable: "submission_metrics", ascending: false })
-    .limit(2, { referencedTable: "submission_metrics" });
-  if (failure) throw new Error(failure.message);
+    .limit(2, { referencedTable: "submission_metrics" })
+    .range(from, to))))).flat();
+  // The ledger of what the clippers hold, already under the budget. The same sums the clippers see.
+  const ledger = (await Promise.all(groups.map((group) => allRows((from, to) => supabase
+    .from("clipper_stats")
+    .select("clipper_id, campaign_id, earnings_ron")
+    .in("campaign_id", group)
+    .order("clipper_id")
+    .order("campaign_id")
+    .range(from, to))))).flat();
 
   return campaigns.map((campaign) => {
     const own = rows
@@ -77,6 +110,14 @@ async function loadCampaigns(
       .filter(({ suspicious }) => !suspicious)
       .reduce((total, { row }) => total + (row.submission_metrics[0]?.views ?? 0), 0);
     const lift = campaignLift(campaign.campaign_results);
+    const held = new Map(ledger.filter((row) => row.campaign_id === campaign.id)
+      .map((row) => [row.clipper_id, Number(row.earnings_ron)]));
+    // By the pay rules alone, before the budget.
+    const raw = new Map<string, number>();
+    for (const { row, suspicious } of own) {
+      const paid = suspicious ? 0 : earnings(row.submission_metrics[0]?.views ?? 0, campaign);
+      raw.set(row.clipper_id, (raw.get(row.clipper_id) ?? 0) + paid);
+    }
 
     const clips = own.map(({ row, suspicious }) => {
       const last = row.submission_metrics[0];
@@ -109,7 +150,10 @@ async function loadCampaigns(
         audience: row.submission_audience,
         score: row.scores && row.scores.total !== null ? Number(row.scores.total) : null,
         suspicious,
-        earned: suspicious ? 0 : earnings(views, campaign),
+        // The clips of one clipper add up to what the ledger holds for that clipper, and no clip
+        // shows more than it earned: lei held for a flagged clip are not spread over the others.
+        earned: suspicious ? 0
+          : earnings(views, campaign) * paidShare(held.get(row.clipper_id) ?? 0, raw.get(row.clipper_id) ?? 0),
         /** Null while the campaign has no results to share out. */
         estimated:
           lift && verifiedViews
@@ -117,10 +161,7 @@ async function loadCampaigns(
             : null,
       };
     });
-    const spend = Math.min(
-      Number(campaign.budget_ron),
-      clips.reduce((total, clip) => total + clip.earned, 0),
-    );
+    const spend = campaignSpend(Number(campaign.budget_ron), held.values());
     return { ...campaign, lift, clips, spend, verifiedViews };
   });
 }
@@ -421,9 +462,6 @@ export async function getArtists(
 
 const MIN_COMMENTS = 3;
 const MAX_FANS = 10;
-/** Most rows the Data API returns at once. */
-const PAGE = 1000;
-
 export type Fan = {
   rank: number;
   platform: Enums<"platform_t">;

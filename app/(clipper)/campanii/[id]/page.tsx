@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Flag, TrendingUp } from "lucide-react";
@@ -5,12 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { CampaignCard } from "../campaign-card";
-import { getCampaignDetails, getCampaigns, getSession, rowId } from "../data";
+import { campaignName, getCampaignDetails, getCampaigns, getSession, rowId } from "../data";
 import { CampaignActivity } from "./activity";
 import { CampaignTabs, Standings } from "./campaign-tabs";
 import { Membership } from "./membership";
 
-export const metadata = { title: "Campanie" };
+export async function generateMetadata({ params }: PageProps<"/campanii/[id]">): Promise<Metadata> {
+  const [{ id }, { db }] = await Promise.all([params, getSession()]);
+  const campaign = await campaignName(db, "id", id);
+  return campaign ? { title: campaign.title, description: campaign.description || undefined } : { title: "Campanie" };
+}
 
 export default async function CampaignPage({ params }: PageProps<"/campanii/[id]">) {
   const { id } = await params;
@@ -54,7 +59,8 @@ export default async function CampaignPage({ params }: PageProps<"/campanii/[id]
       {!ended && details.aboveMedian && (
         <p className="flex items-center gap-3 rounded-card border border-primary/40 bg-primary/10 px-5 py-4 font-medium">
           <TrendingUp aria-hidden className="shrink-0 text-primary" />
-          Ești peste media campaniei. La final primești +25% la puncte.
+          Scorul tău Superfan este peste mediana campaniei. Dacă rămâne așa până la final, primești un bonus
+          de 25% din punctele strânse aici din vizualizări, clipuri aprobate din prima și clipuri valide.
         </p>
       )}
       {!ended && <CampaignTabs campaign={campaign} details={details} demo={process.env.DEMO_MODE === "true"} />}

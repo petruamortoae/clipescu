@@ -1,13 +1,14 @@
 import { createWriteStream } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat, utimes } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import { JobError } from "@/lib/ai/errors";
 import { hold, prunable } from "./cache";
 import { db } from "./db";
+import { isStopping } from "./stop";
 
 // Source videos stay on disk between jobs: transcribe, auto_clip and every live
 // prompt clip need the same file, and the prompt clip has 25 seconds in total.
@@ -67,36 +68,160 @@ export class MissingFile extends JobError {
 
 type Bucket = "sources" | "submissions";
 
-/** Downloads a file from a private bucket. Three attempts: the event runs on a hotspot. */
+/** Tries in a row that brought nothing. One that moved the file forward does not count. */
+const EMPTY_TRIES = 3;
+/** The end of it all, however slowly the file grows. */
+const MAX_TRIES = 12;
+/** A connection that sends nothing for this long is dead. */
+const STALL_MS = 30_000;
+
+const sizeOf = (file: string) =>
+  stat(file).then(
+    (stats) => stats.size,
+    () => 0,
+  );
+
+/**
+ * Beside a file that is not whole yet: which version of the stored file its bytes
+ * are from. A company can upload again to the same path, so bytes without this
+ * note are never continued.
+ */
+const versionFile = (target: string) => `${target}.version`;
+
+/** The bytes on disk that may be continued, and the version they belong to. */
+async function onDisk(target: string): Promise<{ have: number; saved: string | null }> {
+  const have = await sizeOf(target);
+  if (!have) return { have: 0, saved: null };
+  const saved = (await readFile(versionFile(target), "utf8").catch(() => "")).trim();
+  if (saved) return { have, saved };
+  // Nothing says which file these bytes are from: the download starts clean.
+  await rm(target, { force: true });
+  return { have: 0, saved: null };
+}
+
+/**
+ * Downloads a file from a private bucket. The event runs on a hotspot: after a
+ * drop the download goes on from the bytes that are already on disk, when they are
+ * from the same version of the file, and gives up only after three tries in a row
+ * that brought nothing.
+ */
 export async function downloadFile(bucket: Bucket, storagePath: string, target: string) {
-  for (let attempt = 1; ; attempt++) {
+  for (let tries = 1, empty = 0; ; tries++) {
+    const { have: before, saved } = await onDisk(target);
     try {
-      return await download(bucket, storagePath, target);
+      await download(bucket, storagePath, target, before, saved);
+      await rm(versionFile(target), { force: true }).catch(() => {});
+      return;
     } catch (error) {
-      if (error instanceof JobError) throw error;
-      if (attempt === 3) {
+      // A stopping worker does not wait for the network: the job goes back in the queue.
+      if (error instanceof JobError || isStopping()) throw error;
+      const grew = (await sizeOf(target)) > before;
+      empty = grew ? 0 : empty + 1;
+      if (empty >= EMPTY_TRIES || tries >= MAX_TRIES) {
         throw new JobError("Nu am putut descărca videoclipul. Verifică internetul laptopului cu workerul.");
       }
-      await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+      await new Promise((resolve) => setTimeout(resolve, grew ? 1000 : empty * 1500));
     }
   }
 }
 
-async function download(bucket: Bucket, storagePath: string, target: string): Promise<void> {
+type Headers = { get(name: string): string | null };
+
+/** What names one version of a stored file: its ETag, or else when it was last changed. */
+export function versionOf(headers: Headers): string | null {
+  return headers.get("etag")?.trim() || headers.get("last-modified")?.trim() || null;
+}
+
+/**
+ * The headers that ask for the bytes from `have` on, only if the file is still the
+ * version `saved`. Without bytes, or without a version to check them against, the
+ * whole file is asked for.
+ */
+export function rangeHeaders(have: number, saved: string | null): Record<string, string> | undefined {
+  if (!(have > 0) || !saved) return undefined;
+  const range = `bytes=${have}-`;
+  // If-Range takes a strong ETag or a date. A weak ETag is compared on the answer alone.
+  return saved.startsWith("W/") ? { range } : { range, "if-range": saved };
+}
+
+/**
+ * Where to write the answer to a request that asked for the bytes from `have` on:
+ * `have` when the server continues there, 0 when it sends the whole file, "done"
+ * when nothing was left to send, null when the answer cannot be used. `same` says
+ * that the answer names the version the bytes on disk are from: a server that
+ * ignores If-Range, or does not say which version it sends, is never continued.
+ */
+export function resumeAt(
+  have: number,
+  status: number,
+  contentRange: string | null,
+  same: boolean,
+): number | "done" | null {
+  if (status === 200) return 0;
+  if (status === 206) return same && contentRange?.startsWith(`bytes ${have}-`) ? have : null;
+  // Past the end: the drop came after the last byte, or the file on disk is not this one.
+  if (status === 416 && have > 0) {
+    return same && contentRange?.trim() === `bytes */${have}` ? "done" : null;
+  }
+  return null;
+}
+
+async function download(
+  bucket: Bucket,
+  storagePath: string,
+  target: string,
+  have: number,
+  saved: string | null,
+): Promise<void> {
   const { data, error } = await db.storage.from(bucket).createSignedUrl(storagePath, 3600);
   if (error) {
     if (/not.?found/i.test(error.message)) throw new MissingFile();
     throw error;
   }
-  const response = await fetch(data.signedUrl);
-  if (!response.ok || !response.body) {
-    throw new Error(`Download failed (${response.status})`);
+  const stalled = new AbortController();
+  const timer = setTimeout(() => stalled.abort(new Error("Download stalled")), STALL_MS);
+  try {
+    const response = await fetch(data.signedUrl, {
+      headers: rangeHeaders(have, saved),
+      signal: stalled.signal,
+    });
+    const version = versionOf(response.headers);
+    const at = resumeAt(
+      have,
+      response.status,
+      response.headers.get("content-range"),
+      saved !== null && version === saved,
+    );
+    if (at === "done") return;
+    if (at === null || !response.body) {
+      // What is on disk does not fit the file any more: the next try starts clean.
+      if (have > 0) await rm(target, { force: true }).catch(() => {});
+      throw new Error(`Download failed (${response.status})`);
+    }
+    if (at === 0) {
+      // A new start. The old bytes go first, then the note about the new ones, so
+      // a stop between the two never leaves bytes under the wrong version.
+      await rm(target, { force: true });
+      if (version) await writeFile(versionFile(target), version);
+      else await rm(versionFile(target), { force: true });
+    }
+    await pipeline(
+      Readable.fromWeb(response.body as ReadableStream<Uint8Array>),
+      new Transform({
+        transform(chunk, _encoding, pass) {
+          timer.refresh();
+          pass(null, chunk);
+        },
+      }),
+      createWriteStream(target, { flags: at > 0 ? "a" : "w" }),
+    );
+  } finally {
+    clearTimeout(timer);
   }
-  await pipeline(
-    Readable.fromWeb(response.body as ReadableStream<Uint8Array>),
-    createWriteStream(target),
-  );
 }
+
+/** A ".part" this old is not a running download, and nobody came back for it. */
+const OLD_PART_MS = 24 * 60 * 60 * 1000;
 
 /** Never throws: the source that was just downloaded is good, whatever the cache does. */
 async function pruneCache(): Promise<void> {
@@ -112,8 +237,21 @@ async function pruneCache(): Promise<void> {
       return used === null ? [] : [{ file, used }];
     }),
   );
+  // The note beside a ".part" is not a cached source: it lives and goes with its part.
+  const unfinished = (file: string) => file.endsWith(".part") || file.endsWith(".part.version");
+  const parts = files.flat().filter(({ file }) => file.endsWith(".part"));
+  const oldParts = parts
+    .filter(({ used }) => Date.now() - used > OLD_PART_MS)
+    .map(({ file }) => file);
+  // A note is written once, at the start: its age says nothing. It goes with its part.
+  const kept = new Set(parts.map(({ file }) => file).filter((file) => !oldParts.includes(file)));
+  const notes = files
+    .flat()
+    .map(({ file }) => file)
+    .filter((file) => file.endsWith(".part.version") && !kept.has(file.slice(0, -".version".length)));
+  const sources = files.flat().filter(({ file }) => !unfinished(file));
   // Windows refuses to delete a file that is open: the next prune takes it.
-  for (const file of prunable(files.flat(), CACHED_SOURCES)) {
+  for (const file of [...prunable(sources, CACHED_SOURCES), ...oldParts, ...notes]) {
     await rm(file, { force: true }).catch(() => {});
   }
 }

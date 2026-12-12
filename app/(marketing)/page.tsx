@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { FilmStage } from "@/components/cinematic/film-stage";
 import { Button } from "@/components/ui/button";
+import { alt, contentType, size } from "../opengraph-image";
 import { Logo } from "./brand";
 import { LandingSections } from "./sections";
 
@@ -12,7 +13,13 @@ const description = "Alege o campanie, editează un clip cu artistul preferat ș
 export const metadata: Metadata = {
   title: { absolute: title },
   description,
-  openGraph: { type: "website", locale: "ro_RO", siteName: "Clipescu", title, description },
+  alternates: { canonical: "/" },
+  // A page that sets openGraph replaces the whole object of the root layout, and Next adds the
+  // image file only to the segment of its own folder (app/). So the image is named here.
+  openGraph: {
+    type: "website", locale: "ro_RO", siteName: "Clipescu", url: "/", title, description,
+    images: [{ url: "/opengraph-image", ...size, alt, type: contentType }],
+  },
 };
 
 export default function HomePage() {

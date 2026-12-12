@@ -12,6 +12,7 @@ import { getSession, mediaUrl, rowId } from "../campanii/data";
 import { requireClipper, totalsFor } from "./data";
 
 const FEED = 10;
+const CHUNK = 100;
 
 export type ProfileEvent = { key: string; at: string; title: string; detail: string; trophy?: { code: string; tier: number } };
 
@@ -31,9 +32,12 @@ export async function profileData(publicId?: string) {
 
   const [totals, trophies, stats, members, campaigns, clips, best, gains, views, missions, staff] = await Promise.all([
     totalsFor(session.db, id), collectionFor(session.db, id),
-    admin.from("clipper_stats").select("campaign_id, points, verified_views, earnings_ron, final_rank, updated_at").eq("clipper_id", id),
-    admin.from("campaign_members").select("campaign_id").eq("clipper_id", id).eq("status", "accepted"),
-    admin.from("campaigns").select("id, code, title, artist_name, artist_slug, company_id, status").in("status", ["live", "ended"]),
+    every((from, to) => admin.from("clipper_stats").select("campaign_id, points, verified_views, earnings_ron, final_rank, updated_at")
+      .eq("clipper_id", id).order("campaign_id").range(from, to)),
+    every((from, to) => admin.from("campaign_members").select("campaign_id").eq("clipper_id", id).eq("status", "accepted")
+      .order("campaign_id").range(from, to)),
+    every((from, to) => admin.from("campaigns").select("id, code, title, artist_name, artist_slug, company_id, status")
+      .in("status", ["live", "ended"]).order("id").range(from, to)),
     every((from, to) => admin.from("submissions").select("campaign_id, status, first_pass, posted_at").eq("clipper_id", id)
       .order("id").range(from, to)),
     admin.from("scores").select(`total, submissions!inner(id, clipper_id, campaign_id, caption, platform, post_url, storage_path, flag_cleared_at,
@@ -47,17 +51,20 @@ export async function profileData(publicId?: string) {
     every((from, to) => admin.from("point_events").select("campaign_id, kind, points, created_at, day").eq("clipper_id", id)
       .not("kind", "in", "(views,first_pass)").order("id").range(from, to)),
     every((from, to) => admin.rpc("day_points", { p_clippers: [id] }).range(from, to)),
-    admin.from("missions").select("campaign_id, code, title"),
+    every((from, to) => admin.from("missions").select("campaign_id, code, title").order("id").range(from, to)),
     viewer?.role === "company" ? admin.from("profiles").select("company_id").eq("id", viewer.id).single() : null,
   ]);
 
-  const shown = new Map(rows(campaigns).map((row) => [row.id, row]));
-  const mine = rows(stats).filter((row) => shown.has(row.campaign_id));
-  const board = mine.length ? await every((from, to) => admin.from("clipper_stats")
-    .select("clipper_id, campaign_id, points, verified_views").in("campaign_id", mine.map((row) => row.campaign_id))
-    .order("campaign_id").order("clipper_id").range(from, to)) : [];
+  const shown = new Map(campaigns.map((row) => [row.id, row]));
+  const mine = stats.filter((row) => shown.has(row.campaign_id));
+  // A long id list does not fit in one request address.
+  const mineIds = mine.map((row) => row.campaign_id);
+  const board = (await Promise.all(Array.from({ length: Math.ceil(mineIds.length / CHUNK) }, (_, i) =>
+    every((from, to) => admin.from("clipper_stats")
+      .select("clipper_id, campaign_id, points, verified_views").in("campaign_id", mineIds.slice(i * CHUNK, (i + 1) * CHUNK))
+      .order("campaign_id").order("clipper_id").range(from, to))))).flat();
   // The results appear with the first points. A campaign counts from the moment of joining.
-  const joinedIds = new Set([...mine, ...rows(members)].map((row) => row.campaign_id).filter((one) => shown.has(one)));
+  const joinedIds = new Set([...mine, ...members].map((row) => row.campaign_id).filter((one) => shown.has(one)));
   const joined = [...joinedIds].map((campaignId) => {
     const { code, title, artist_name, status } = shown.get(campaignId)!;
     const row = mine.find((one) => one.campaign_id === campaignId);
@@ -75,7 +82,7 @@ export async function profileData(publicId?: string) {
 
   const own = viewer?.id === id;
   const companyId = staff ? rows(staff).company_id : null;
-  const paid = own || viewer?.role === "group_admin" ? rows(stats)
+  const paid = own || viewer?.role === "group_admin" ? stats
     : viewer?.role === "company" ? mine.filter((row) => shown.get(row.campaign_id)?.company_id === companyId) : null;
   const approved = clips.filter(({ status }) => status === "approved" || status === "posted");
   const reviewed = clips.filter(({ first_pass }) => first_pass !== null);
@@ -112,7 +119,7 @@ export async function profileData(publicId?: string) {
     const tiers = trophies.flatMap(({ code, title, dates }) => Object.entries(dates).map(([tier, at]) => (
       { key: code + tier, at, title, detail: "Achievement", trophy: { code, tier: Number(tier) } })));
     const claimed = gains.flatMap((row) => {
-      const mission = rows(missions).find((one) => one.campaign_id === row.campaign_id && "mission:" + one.code === row.kind);
+      const mission = missions.find((one) => one.campaign_id === row.campaign_id && "mission:" + one.code === row.kind);
       return mission && row.created_at
         ? [{ key: row.campaign_id + row.kind, at: row.created_at, title: mission.title, detail: "Misiune îndeplinită" }] : [];
     });

@@ -3,8 +3,9 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Clapperboard, Plus, Shirt, Star, Ticket, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { countOf } from "@/lib/analytics/labels";
 import { cn } from "@/lib/utils";
-import { rewardTitle } from "../(clipper)/recompense/title";
+import { rewardThreshold, rewardTitle } from "../(clipper)/recompense/title";
 import { Brushed, Kicker, Logo, container, heading, quantity } from "./brand";
 import { ClipperId } from "./clipper-id";
 import { landingData, type Landing } from "./data";
@@ -143,13 +144,16 @@ function Rewards({ rewards }: Pick<Landing, "rewards">) {
           <ul className="grid gap-3">
             {rewards.slice(0, 4).map((item, i) => {
               const Icon = /tricou|hanorac|merch/i.test(item.title) ? Shirt : /bilet/i.test(item.title) ? Ticket : Star;
+              // The same threshold as on /recompense, where it is also enforced.
+              const threshold = rewardThreshold(item.min_level, item.cost_points);
               return (
                 <li key={item.id} className={cn("ticket relative flex min-h-28 items-center gap-4 py-5 pr-[30%] pl-[6%] text-on-primary sm:gap-7", passColors[i])}>
                   <Icon aria-hidden strokeWidth={1.75} className="size-10 shrink-0 sm:size-13" />
                   <div className="min-w-0">
                     <h3 className="text-lg leading-tight font-bold tracking-tight text-balance sm:text-2xl">{rewardTitle(item.title)}</h3>
                     <p className="mt-1.5 text-sm font-medium tabular-nums">
-                      {item.min_level === "Platina" ? "Platină" : item.min_level} · {item.cost_points.toLocaleString("ro-RO")} pct.
+                      {item.min_level === "Platina" ? "Platină" : item.min_level}
+                      {threshold !== null && " · de la " + countOf(threshold, "puncte")}
                     </p>
                   </div>
                 </li>

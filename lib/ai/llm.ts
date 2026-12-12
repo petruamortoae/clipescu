@@ -5,6 +5,15 @@ type AskOptions = {
   /** "low" for live requests, higher when quality matters more than seconds. */
   effort?: "low" | "medium" | "high";
   timeoutMs?: number;
+  /**
+   * Tries when the network or the API fails for a moment. 3 for live requests;
+   * more when nobody waits in front of the screen and a new start costs minutes.
+   */
+  attempts?: number;
+  /** Pictures for the model to look at, as data URLs. Sent small ("low" detail). */
+  images?: string[];
+  /** Ends the request, the waits between tries and the second ask when it aborts. */
+  signal?: AbortSignal;
 };
 
 type ApiAnswer = {
@@ -32,6 +41,7 @@ export async function askJson<T>(
     const answer = schema.safeParse(await callApi(system, prompt, jsonSchema, options));
     if (answer.success) return answer.data;
     const problems = z.prettifyError(answer.error);
+    options.signal?.throwIfAborted();
     if (attempt === 2) throw new Error(`The model returned invalid JSON twice: ${problems}`);
     prompt = `${user}\n\nYour previous answer was rejected:\n${problems}\nAnswer again.`;
   }
@@ -41,7 +51,7 @@ async function callApi(
   system: string,
   user: string,
   jsonSchema: object,
-  { effort = "low", timeoutMs = 120_000 }: AskOptions,
+  { effort = "low", timeoutMs = 120_000, attempts = 3, images = [], signal }: AskOptions,
 ): Promise<unknown> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new JobError("Lipsește OPENAI_API_KEY pe calculatorul cu workerul.");
@@ -50,7 +60,7 @@ async function callApi(
   const body = JSON.stringify({
     model: chosen?.startsWith("gpt-") ? chosen : MODEL,
     instructions: system,
-    input: user,
+    input: images.length ? withImages(user, images) : user,
     reasoning: { effort },
     text: { format: { type: "json_schema", name: "answer", strict: true, schema: jsonSchema } },
     store: false,
@@ -64,7 +74,7 @@ async function callApi(
         method: "POST",
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
         body,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: requestSignal(timeoutMs, signal),
       });
       if (response.ok) return read((await response.json()) as ApiAnswer);
       status = response.status;
@@ -78,9 +88,32 @@ async function callApi(
       throw new JobError("Contul OpenAI nu mai are credit. Încarcă-l și încearcă din nou.");
     }
     const passing = status === undefined || status === 429 || status >= 500;
-    if (!passing || attempt === 3) throw new Error(`OpenAI failed (${status ?? "network"}): ${reason}`);
-    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt ** 2));
+    // The caller has stopped waiting: another try would only spend money.
+    if (!passing || attempt >= attempts || signal?.aborted) {
+      throw new Error(`OpenAI failed (${status ?? "network"}): ${reason}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)));
   }
+}
+
+/** Ends with the time limit of one request, or earlier when the caller gives up. */
+export const requestSignal = (timeoutMs: number, signal?: AbortSignal) =>
+  signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs);
+
+/** Milliseconds before the next try: 1, 4, 9 seconds, then 15 at most. */
+export const retryDelay = (attempt: number) => Math.min(1000 * attempt ** 2, 15_000);
+
+/** The user turn of the Responses API with pictures after the text. */
+export function withImages(text: string, images: string[]) {
+  return [
+    {
+      role: "user",
+      content: [
+        { type: "input_text", text },
+        ...images.map((image_url) => ({ type: "input_image", image_url, detail: "low" })),
+      ],
+    },
+  ];
 }
 
 class Refused extends Error {}

@@ -1,3 +1,5 @@
+import os from "node:os";
+import path from "node:path";
 import { z } from "zod";
 import { JobError } from "@/lib/ai/errors";
 import { MIN_CLIP } from "@/lib/ai/moments";
@@ -6,6 +8,10 @@ import { probe } from "@/lib/video/ffmpeg";
 import type { Json } from "@/types/database";
 import { db, must, write } from "../db";
 import { getSource } from "../files";
+import { removeTemp } from "../temp";
+
+/** Tries per piece of audio: about half a minute of a network that is down. */
+const PATIENT_ATTEMPTS = 6;
 
 /** About one short clip of speech. On music alone Whisper invents a few words. */
 const MIN_WORDS = 20;
@@ -35,13 +41,18 @@ export async function handleTranscribe(payload: Json): Promise<void> {
     if (!info.hasAudio) throw new JobError("Videoclipul nu are sunet, deci nu pot alege momente.");
 
     const { artist_name, track_title } = source.campaigns;
-    const transcript = await transcribe(file, track_title ? [artist_name, track_title] : [artist_name]);
+    // The pieces that are already transcribed stay on disk until the transcript is
+    // saved: a run that was cut off (network, Ctrl+C) does not pay for them twice.
+    const keep = path.join(os.tmpdir(), `clipescu-pieces-${id}`);
+    const names = track_title ? [artist_name, track_title] : [artist_name];
+    const transcript = await transcribe(file, names, undefined, { attempts: PATIENT_ATTEMPTS, keep });
     if (transcript.words.length < MIN_WORDS) {
       throw new JobError("Nu am găsit destulă vorbire. Încarcă un material în care se vorbește.");
     }
     await write(() =>
       db.from("source_videos").update({ transcript, duration_s: info.duration }).eq("id", id),
     );
+    await removeTemp(keep);
   }
 
   await write(() => db.from("source_videos").update({ status: "transcribed" }).eq("id", id));

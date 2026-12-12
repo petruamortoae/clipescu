@@ -1,10 +1,11 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { sampleFrames } from "@/lib/ai/frames";
 import { transcribe, type Transcript, type Word } from "@/lib/ai/transcribe";
 import { onSubmissionReviewed } from "@/lib/points/hooks";
-import { judge } from "@/lib/review/judge";
+import { judge, judgeFrames, PICTURE_MS, withVisual, within, type Visual } from "@/lib/review/judge";
 import { matchWords, MAX_SAME, MIN_MATCH, sameness, type Match } from "@/lib/review/match";
 import {
   checkAdLabel, checkCredits, checkFormat, decide, MAX_SECONDS, parseVerdict, TRACK_LABEL,
@@ -15,7 +16,8 @@ import { clipSegments } from "@/lib/video/segments";
 import type { Json } from "@/types/database";
 import { db, must, write } from "../db";
 import { downloadFile, MissingFile } from "../files";
-import { isStopping } from "../stop";
+import { stoppingSoon } from "../stop";
+import { removeTemp } from "../temp";
 
 /** Fewer words cannot tell where a clip comes from. Music alone gives a few. */
 const MIN_WORDS = 10;
@@ -110,7 +112,7 @@ async function review(submission: Submission) {
       info = await probe(file);
     } catch (error) {
       // Ctrl+C ends ffprobe too: that is not an unreadable video. The job runs again.
-      if (isStopping()) throw error;
+      if (await stoppingSoon()) throw error;
       if (!(error instanceof MissingFile || error instanceof UnreadableVideo)) throw error;
       rows.push({ rule: "format", pass: false, detail: error.message });
       return { verdict: parseVerdict(rows), info: null };
@@ -118,15 +120,58 @@ async function review(submission: Submission) {
 
     rows.push(checkFormat(info));
     if (info.duration <= MAX_TRANSCRIBED) {
-      rows.push(
-        ...(submission.is_original
-          ? await checkOriginal(submission, file, info)
-          : await checkSpeech(submission, file, info)),
-      );
+      // A clip that is rejected anyway comes back corrected and is looked at then.
+      const rejected = rows.some((row) => row.pass === false);
+      // The picture is looked at while the sound is transcribed, and never holds the
+      // answer back: after PICTURE_MS the review goes on as if nobody had looked.
+      const [heard, seen] = await Promise.allSettled([
+        submission.is_original
+          ? checkOriginal(submission, file, info)
+          : checkSpeech(submission, file, info),
+        rejected
+          ? null
+          : within(PICTURE_MS, null, (signal) => checkPicture(submission, file, info, dir, signal)),
+      ]);
+      // The sound has ended by now. A look at the picture that ran out of time may
+      // still cut a frame for a moment: removeTemp tries the folder again later.
+      if (heard.status === "rejected") throw heard.reason;
+      if (seen.status === "rejected") throw seen.reason;
+      rows.push(...withVisual(heard.value, seen.value));
     }
     return { verdict: parseVerdict(rows), info };
   } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+    await removeTemp(dir);
+  }
+}
+
+/**
+ * Sound and caption cannot see a logo, a sticker or a slogan put on the picture.
+ * One AI call on a few frames, for the rule `banned` only. Without an answer
+ * (network, OpenAI, a frame that cannot be cut, the deadline of `signal`) the
+ * review goes on as without it.
+ */
+async function checkPicture(
+  submission: Submission,
+  file: string,
+  info: MediaInfo,
+  dir: string,
+  signal: AbortSignal,
+): Promise<Visual | null> {
+  const { artist_name: artist, track_title: track } = submission.campaigns;
+  try {
+    const frames = await sampleFrames(file, info.duration, dir);
+    // Too late already: the model is not paid for an answer nobody waits for.
+    if (!frames.length || signal.aborted) return null;
+    return await judgeFrames({ artist, track, original: submission.is_original, frames, signal });
+  } catch (error) {
+    if (signal.aborted) {
+      console.error("  the look at the picture took too long, the review went on without it");
+      return null;
+    }
+    // Ctrl+C ends ffmpeg too. The job goes back in the queue and looks again.
+    if (await stoppingSoon()) throw error;
+    console.error("  no look at the picture:", error);
+    return null;
   }
 }
 
@@ -164,7 +209,7 @@ async function checkOriginal(
       const names = track ? [artist, track] : [artist];
       words = (await transcribe(file, names, await campaignLanguage(submission.campaign_id))).words;
     } catch (error) {
-      if (isStopping()) throw error;
+      if (await stoppingSoon()) throw error;
       console.error("  no transcript:", error);
     }
   }
@@ -214,7 +259,7 @@ async function checkSpeech(
       words = (await transcribe(file, names, await campaignLanguage(submission.campaign_id))).words;
     } catch (error) {
       // Ctrl+C ends ffmpeg too. The job goes back in the queue, not to a person.
-      if (isStopping()) throw error;
+      if (await stoppingSoon()) throw error;
       console.error("  no transcript:", error);
       return [undecided("Nu am putut asculta clipul automat.")];
     }

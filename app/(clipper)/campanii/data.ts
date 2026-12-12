@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { every } from "@/lib/points/activity";
 import { median } from "@/lib/points/rules";
 import { compareEntries } from "@/lib/sim/compare";
-import { rewardTitle } from "../recompense/title";
+import { rewardThreshold, rewardTitle } from "../recompense/title";
 import { campaignDay, queuedJobs, verdictChecks } from "./[id]/workflow-server";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -39,6 +39,18 @@ export function mediaUrl(db: Client, bucket: "covers" | "clips", path: string | 
   return db.storage.from(bucket).getPublicUrl(key).data.publicUrl;
 }
 
+/**
+ * The name of a campaign for the title of a shared link, or null when it cannot be shown.
+ * Only for metadata: the page does its own checks and answers "not found" itself.
+ */
+export async function campaignName(db: Client, by: "id" | "code", value: string) {
+  const valid = by === "id" ? rowId.safeParse(value).success : /^[A-Za-z0-9_-]{1,64}$/.test(value.trim());
+  if (!valid) return null;
+  const { data } = await db.from("campaigns").select("title, description")
+    .eq(by, by === "id" ? value : value.trim().toUpperCase()).in("status", ["live", "ended"]).maybeSingle();
+  return data;
+}
+
 /** The live campaigns. With an id: that one, also after its end, when the page shows the final places. */
 export async function getCampaigns(db: Client, campaignId?: string) {
   let query = db.from("campaigns")
@@ -55,8 +67,7 @@ export async function getCampaigns(db: Client, campaignId?: string) {
   const admin = createAdminClient();
   const [companies, rewards, stats, counts] = await Promise.all([
     db.from("companies").select("id, name").in("id", companyIds),
-    db.from("rewards").select("company_id, title, cost_points").gt("stock", 0)
-      .order("cost_points", { ascending: false }),
+    db.from("rewards").select("id, company_id, title, min_level, cost_points").gt("stock", 0).order("id"),
     db.from("clipper_stats").select("campaign_id, earnings_ron").in("campaign_id", ids),
     Promise.all(ids.map((id) => admin.from("campaign_members")
       .select("campaign_id", { count: "exact", head: true }).eq("campaign_id", id).eq("status", "accepted"))),
@@ -66,10 +77,14 @@ export async function getCampaigns(db: Client, campaignId?: string) {
     throw new Error("Nu am putut încărca detaliile campaniei.");
   }
 
+  // The top reward is the one that asks for the most points, by the threshold shown on /recompense.
+  const byThreshold = rewards.data.map((row) => ({ ...row, threshold: rewardThreshold(row.min_level, row.cost_points) ?? row.cost_points }))
+    .sort((a, b) => b.threshold - a.threshold);
+
   return data.map((campaign, index) => {
     const spent = stats.data.filter((row) => row.campaign_id === campaign.id)
       .reduce((sum, row) => sum + Number(row.earnings_ron), 0);
-    const topReward = rewards.data.find((row) => !row.company_id || row.company_id === campaign.company_id);
+    const topReward = byThreshold.find((row) => !row.company_id || row.company_id === campaign.company_id);
     const daysLeft = campaign.ends_at
       ? Math.max(0, Math.ceil((Date.parse(campaign.ends_at) - Date.now()) / 86400000))
       : null;

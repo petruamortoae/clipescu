@@ -8,12 +8,15 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { authenticate } from "./actions";
+import { withReturn } from "./return-path";
 
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+export function AuthForm({ mode, next = null }: { mode: "login" | "signup"; next?: string | null }) {
   const signup = mode === "signup";
   const [state, submit, pending] = useActionState(authenticate.bind(null, mode), {});
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  // Controlled, so a failed attempt does not wipe what was typed.
+  const [password, setPassword] = useState("");
   const title = signup ? "Creează un cont" : "Autentificare";
 
   return (
@@ -27,6 +30,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             ? "Alege cum vei apărea în clasamentul campaniilor."
             : "Intră în cont pentru a participa la campanii."} />
         <form action={submit} className="space-y-4" noValidate>
+          {next && <input type="hidden" name="next" value={next} />}
           {signup && (
             <label className="block space-y-2 text-sm font-medium">
               <span>Nume afișat</span>
@@ -46,10 +50,12 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           <label className="block space-y-2 text-sm font-medium">
             <span>Parolă</span>
             <Input type="password" name="password" autoComplete={signup ? "new-password" : "current-password"}
-              required className="h-12 text-base" aria-invalid={!!state.errors?.password} aria-describedby="password-error" />
-            <span id="password-error" role="alert" className="block text-danger">
-              {state.errors?.password?.[0] ?? (signup && <span className="text-muted">Cel puțin 6 caractere</span>)}
-            </span>
+              required minLength={signup ? 6 : undefined} className="h-12 text-base"
+              value={password} onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={!!state.errors?.password}
+              aria-describedby={signup ? "password-hint password-error" : "password-error"} />
+            {signup && !state.errors?.password && <span id="password-hint" className="block text-muted">Cel puțin 6 caractere</span>}
+            <span id="password-error" role="alert" className="block text-danger">{state.errors?.password?.[0]}</span>
           </label>
           {state.message && <p role="alert" className="text-sm text-danger">{state.message}</p>}
           <Button className="h-12 w-full" type="submit" disabled={pending}>
@@ -59,7 +65,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         </form>
         <p className="text-center text-sm text-muted">
           {signup ? "Ai deja un cont?" : "Nu ai cont?"}{" "}
-          <Link className="font-medium text-primary" href={signup ? "/login" : "/inregistrare"}>
+          <Link className="font-medium text-primary" href={withReturn(signup ? "/login" : "/inregistrare", next)}>
             {signup ? "Autentifică-te" : "Înregistrează-te"}
           </Link>
         </p>

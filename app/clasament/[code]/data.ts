@@ -5,7 +5,7 @@ import { z } from "zod";
 import { compareEntries } from "@/lib/sim/compare";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
-import { every, rows } from "@/lib/points/activity";
+import { every } from "@/lib/points/activity";
 import { mediaUrl } from "../../(clipper)/campanii/data";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -24,21 +24,29 @@ export async function publicCampaign(db: Client, raw: string) {
 export type PublicCampaign = Awaited<ReturnType<typeof publicCampaign>>;
 
 export async function standings(db: Client, campaignId: string) {
-  return rows(await db.from("clipper_stats").select("clipper_id, display_name, level, verified_views, points, superfan_score, final_rank")
-    .eq("campaign_id", campaignId)).sort(compareEntries);
+  return (await every((from, to) => db.from("clipper_stats")
+    .select("clipper_id, display_name, level, verified_views, points, superfan_score, final_rank")
+    .eq("campaign_id", campaignId).order("clipper_id").range(from, to))).sort(compareEntries);
+}
+
+// A long id list does not fit in one request address.
+const CHUNK = 100;
+function chunks(ids: string[]) {
+  return Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
 }
 
 /** Participants who came through the QR code, newest first. Profiles are private, ids on the board are not. */
 export async function guestIds(ids: string[]) {
-  if (!ids.length) return [];
-  return rows(await createAdminClient().from("profiles").select("id").eq("is_guest", true).in("id", ids)
-    .order("created_at", { ascending: false })).map(({ id }) => id);
+  const admin = createAdminClient();
+  const guests = (await Promise.all(chunks(ids).map((group) => every((from, to) => admin.from("profiles")
+    .select("id, created_at").eq("is_guest", true).in("id", group).order("id").range(from, to))))).flat();
+  return guests.sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "")).map(({ id }) => id);
 }
 
 export async function leaderboardAwards(db: Client, ids: string[]) {
-  if (!ids.length) return [];
-  return every((from, to) => db.from("clipper_achievements").select("clipper_id, code:achievement_code, tier")
-    .gte("tier", 0).in("clipper_id", ids).order("clipper_id").order("achievement_code").range(from, to));
+  return (await Promise.all(chunks(ids).map((group) => every((from, to) => db.from("clipper_achievements")
+    .select("clipper_id, code:achievement_code, tier")
+    .gte("tier", 0).in("clipper_id", group).order("clipper_id").order("achievement_code").range(from, to))))).flat();
 }
 
 // Only invoked after confirming this campaign is publicly visible. No private

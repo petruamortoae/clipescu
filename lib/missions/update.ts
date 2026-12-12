@@ -25,9 +25,12 @@ export function missionProgress(clipperId: string, clips: Activity["records"], r
     if (!Object.hasOwn(values, mission.code)) continue;
     const prev = previous.get(mission.id);
     const value = values[mission.code];
-    const complete = mission.code === "ten_k" ? value > mission.target : value >= mission.target;
+    // "Zece mii" asks for more than the target, so the target itself is still one view short.
+    const strict = mission.code === "ten_k";
+    const complete = strict ? value > mission.target : value >= mission.target;
     const completed = prev?.completed_at ?? (complete ? new Date().toISOString() : null);
-    const reached = completed ? mission.target : Math.min(mission.target, value);
+    // Progress reads full only for a finished mission, so the bar and the count agree with completion.
+    const reached = completed ? mission.target : Math.min(strict ? mission.target - 1 : mission.target, value);
     if (!prev || prev.progress !== reached || prev.completed_at !== completed) {
       changed.push({ clipper_id: clipperId, mission_id: mission.id, progress: reached, completed_at: completed });
     }

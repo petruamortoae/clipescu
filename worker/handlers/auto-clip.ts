@@ -6,7 +6,7 @@ import type { Json } from "@/types/database";
 import { renderAndUpload } from "../clips";
 import { db, must, write } from "../db";
 import { getSource } from "../files";
-import { isStopping } from "../stop";
+import { stoppingSoon } from "../stop";
 import { sourcePayload } from "./transcribe";
 
 const PARALLEL_RENDERS = 2;
@@ -82,7 +82,7 @@ export async function handleAutoClip(payload: Json): Promise<string | void> {
           console.log(`  clip ${clip.start_s}-${clip.end_s} s ready`);
         } catch (error) {
           // Ctrl+C ended ffmpeg. The clip stays "processing" for the next run.
-          if (isStopping()) {
+          if (await stoppingSoon()) {
             queue.length = 0;
             throw error;
           }

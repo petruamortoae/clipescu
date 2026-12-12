@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { homeForRole } from "@/lib/supabase/roles";
 import { createClient } from "@/lib/supabase/server";
+import { returnPath, withReturn } from "../../../(auth)/return-path";
 import { getViewer, mediaUrl, rowId } from "../data";
 import { GUEST_MESSAGE, MAX_PROMPT_LENGTH, VIDEO_HINT, videoExtension } from "./workflow";
 import { campaignHour, nextSlot } from "./workflow-server";
@@ -13,7 +14,8 @@ import { campaignHour, nextSlot } from "./workflow-server";
 async function campaignAccess(campaignId: string) {
   const db = await createClient();
   const viewer = await getViewer(db);
-  if (!viewer) redirect("/login");
+  // A session that ended on the open page: sign in and come back to this campaign.
+  if (!viewer) redirect(withReturn("/login", returnPath("/campanii/" + campaignId)));
   if (viewer.role !== "clipper") redirect(homeForRole(viewer.role));
 
   const [campaign, member, session] = await Promise.all([
@@ -29,6 +31,21 @@ async function campaignAccess(campaignId: string) {
   return { db, viewer, campaign: campaign.data, member: member.data, guest };
 }
 
+const locked = "Trebuie să fii acceptat în această campanie.";
+const ended = "Campania s-a încheiat. Nu mai primește înscrieri, clipuri sau contestații.";
+
+/**
+ * Only for the message: campaignAccess refuses an ended campaign the same as a missing one.
+ * A page left open shows the old actions, so it is refreshed to the final standings.
+ */
+async function refusal(campaignId: string, other = locked) {
+  const db = await createClient();
+  const { data } = await db.from("campaigns").select("id").eq("id", campaignId).eq("status", "ended").maybeSingle();
+  if (!data) return other;
+  revalidatePath("/campanii/" + campaignId);
+  return ended;
+}
+
 const application = z.object({ campaignId: rowId, note: z.string().trim().optional() });
 
 export async function joinCampaign(
@@ -39,7 +56,7 @@ export async function joinCampaign(
   const parsed = application.safeParse({ campaignId, note: form.get("note") ?? undefined });
   if (!parsed.success) return "Nu am putut verifica cererea. Reîncarcă pagina.";
   const access = await campaignAccess(parsed.data.campaignId);
-  if (!access) return "Campania nu este disponibilă acum. Încearcă din nou.";
+  if (!access) return refusal(parsed.data.campaignId, "Campania nu este disponibilă acum. Încearcă din nou.");
   const { db, campaign, viewer, member } = access;
 
   // Never update a prior decision, including on double submit or a stale browser tab.
@@ -81,16 +98,8 @@ export async function requestDownload(input: z.infer<typeof download>) {
   return url.href;
 }
 
-const locked = "Trebuie să fii acceptat în această campanie.";
 const conflict = "O altă cerere a fost salvată între timp. Verifică lista și încearcă din nou.";
 type Access = NonNullable<Awaited<ReturnType<typeof campaignAccess>>>;
-
-/** Only for the message: campaignAccess refuses an ended campaign the same as a missing one. */
-async function campaignEnded(campaignId: string) {
-  const db = await createClient();
-  const { data } = await db.from("campaigns").select("id").eq("id", campaignId).eq("status", "ended").maybeSingle();
-  return !!data;
-}
 
 async function enqueue(access: Access, type: "prompt_clip" | "review_submission", id: string) {
   const { viewer, campaign } = access;
@@ -131,7 +140,8 @@ export async function requestClip(input: z.infer<typeof promptRequest>) {
   if (!parsed.success) return `Descrie colajul în cel mult ${MAX_PROMPT_LENGTH} de caractere.`;
   const { campaignId, prompt } = parsed.data;
   const access = await campaignAccess(campaignId);
-  if (!access || access.member?.status !== "accepted") return locked;
+  if (!access) return refusal(campaignId);
+  if (access.member?.status !== "accepted") return locked;
   if (access.guest) return GUEST_MESSAGE;
   const { db, viewer, campaign } = access;
   const [source, slot] = await Promise.all([
@@ -154,7 +164,8 @@ export async function requestClip(input: z.infer<typeof promptRequest>) {
 export async function checkUpload(campaignId: string) {
   if (!rowId.safeParse(campaignId).success) return locked;
   const access = await campaignAccess(campaignId);
-  if (!access || access.member?.status !== "accepted") return locked;
+  if (!access) return refusal(campaignId);
+  if (access.member?.status !== "accepted") return locked;
   if (access.guest) return GUEST_MESSAGE;
   const slot = await nextSlot(access.db, campaignId, access.viewer.id, "review_submission", access.campaign.daily_submission_cap);
   return "error" in slot ? slot.error : null;
@@ -173,7 +184,8 @@ export async function submitVideo(input: z.infer<typeof finalVideo>) {
   // An original clip does not start from the library.
   const libraryClipId = original ? null : parsed.data.libraryClipId;
   const access = await campaignAccess(campaignId);
-  if (!access || access.member?.status !== "accepted") return locked;
+  if (!access) return refusal(campaignId);
+  if (access.member?.status !== "accepted") return locked;
   if (access.guest) return GUEST_MESSAGE;
   const { db, viewer, campaign } = access;
   if (original && !campaign.allows_original) return "Campania aceasta nu acceptă clipuri originale.";
@@ -230,7 +242,7 @@ export async function updateSubmission(input: z.infer<typeof submissionAction>) 
   if (!parsed.success) return "Introdu un link valid, începând cu https:// sau http://.";
   const { campaignId, submissionId } = parsed.data;
   const access = await campaignAccess(campaignId);
-  if (!access) return await campaignEnded(campaignId) ? "Campania s-a încheiat." : locked;
+  if (!access) return refusal(campaignId);
   if (access.member?.status !== "accepted") return locked;
 
   const demo = process.env.DEMO_MODE === "true";

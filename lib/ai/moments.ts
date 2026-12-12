@@ -299,7 +299,9 @@ export async function pickMoments(input: VideoInput): Promise<Moment[]> {
       PICK_SYSTEM,
       `${context}\n\n${task}${taken ? ` These are already taken, pick elsewhere: ${taken}.` : ""}\n\n${transcript}`,
       z.object({ moments: z.array(pickSchema).min(1) }),
-      { effort: "medium", timeoutMs: 180_000 },
+      // Nobody waits in front of the screen: about a minute of a bad network is
+      // cheaper than a failed job that the company has to start again.
+      { effort: "medium", timeoutMs: 180_000, attempts: 6 },
     );
     for (const choice of moments) {
       if (picked.length === target) break;

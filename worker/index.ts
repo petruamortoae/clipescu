@@ -14,7 +14,8 @@ import { clipPayload, handlePromptClip } from "./handlers/prompt-clip";
 import { handleReviewSubmission, sendToHuman } from "./handlers/review-submission";
 import { sourcePayload, handleTranscribe } from "./handlers/transcribe";
 import { tickSimulator } from "./sim";
-import { isStopping, requestStop } from "./stop";
+import { isStopping, requestStop, stoppingSoon } from "./stop";
+import { sweepTemp } from "./temp";
 
 const POLL_MS = 2000;
 /** Held while the worker runs, so a second one on this laptop stops at once. */
@@ -117,7 +118,7 @@ async function runJob(job: Tables<"jobs">): Promise<void> {
     console.log(`< ${label} done in ${seconds()}${note ? `: ${note}` : ""}`);
     if (note) message = note;
   } catch (error) {
-    if (isStopping()) {
+    if (await stoppingSoon()) {
       // Ctrl+C also ends the ffmpeg of this job. Nothing is wrong with the job: it
       // goes back in the queue and the handlers continue where they stopped.
       console.log(`- ${label} put back in the queue after ${seconds()}`);
@@ -226,11 +227,17 @@ async function runSimulator(): Promise<void> {
 
 async function main() {
   await onlyOne();
-  process.on("SIGINT", () => {
+  const stop = () => {
     if (isStopping()) process.exit(1);
     requestStop();
     console.log("Stopping after the current jobs. Press Ctrl+C again to stop now.");
-  });
+  };
+  // Ctrl+C, Ctrl+Break, a closed console window and a kill all end the ffmpeg
+  // children as well. Each of them is a stop, never a failed job. Windows gives a
+  // closed window about ten seconds, enough to put the job back in the queue.
+  for (const signal of ["SIGINT", "SIGBREAK", "SIGHUP", "SIGTERM"] as const) process.on(signal, stop);
+  // Folders that an antivirus or a crash kept from being deleted in an earlier run.
+  void sweepTemp();
 
   console.log(`Worker ready (${Object.keys(handlers).join(", ")}). Waiting for jobs.`);
   await Promise.all([runLane("live"), runLane("long"), runSimulator()]);

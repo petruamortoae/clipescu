@@ -1,11 +1,18 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { ClipperBar } from "../../(clipper)/_components/clipper-bar";
-import { getSession } from "../../(clipper)/campanii/data";
+import { campaignName, getSession } from "../../(clipper)/campanii/data";
 import { Board } from "./board";
 import { joinUrlFor } from "./join-url";
 import { bestClip, guestIds, leaderboardAwards, publicCampaign, standings } from "./data";
 
-export const metadata = { title: "Clasament" };
+export async function generateMetadata({ params }: PageProps<"/clasament/[code]">): Promise<Metadata> {
+  const [{ code }, db] = await Promise.all([params, createClient()]);
+  const campaign = await campaignName(db, "code", code);
+  return campaign
+    ? { title: "Clasament: " + campaign.title, description: "Clasamentul în direct al clipperilor din campania " + campaign.title + "." }
+    : { title: "Clasament" };
+}
 
 export default async function LeaderboardPage({ params, searchParams }: PageProps<"/clasament/[code]">) {
   const [{ code }, query, db] = await Promise.all([params, searchParams, createClient()]);
@@ -22,12 +29,14 @@ export default async function LeaderboardPage({ params, searchParams }: PageProp
   const ids = initial.map((r) => r.clipper_id);
   const [awards, guests] = await Promise.all([leaderboardAwards(db, ids), screen ? guestIds(ids) : []]);
   const viewer = session?.viewer;
+  // A QR guest keeps the guest flow. A real account takes part from the campaign page.
+  const account = session?.viewer ? !(await session.db.auth.getClaims()).data?.claims.is_anonymous : false;
   const clipper = !screen && viewer?.role === "clipper" ? viewer : null;
   const joinUrl = joinUrlFor(campaign.code, process.env.NEXT_PUBLIC_APP_URL);
   return <>
     {clipper && session && <ClipperBar db={session.db} viewer={clipper} />}
     <Board key={campaign.id} campaign={campaign} initial={initial} guests={guests} awards={awards} winner={winner}
     screen={screen} demo={demo} drive={requestSimulation && viewer?.role === "group_admin"}
-    joinUrl={joinUrl} clipperId={clipper?.id ?? null} />
+    joinUrl={joinUrl} signedIn={account} clipperId={clipper?.id ?? null} />
   </>;
 }

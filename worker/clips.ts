@@ -1,9 +1,9 @@
-import { rm } from "node:fs/promises";
 import type { Word } from "@/lib/ai/transcribe";
 import { renderClip } from "@/lib/video/render";
 import { clipSegments } from "@/lib/video/segments";
 import type { Json } from "@/types/database";
 import { uploadClipFile } from "./files";
+import { removeTemp } from "./temp";
 
 type ClipToRender = {
   id: string;
@@ -65,6 +65,7 @@ export async function renderAndUpload(
     return paths;
   } finally {
     // A leftover temp folder must not hide the real error, or fail a finished clip.
-    await rm(rendered.dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+    // An antivirus may still hold a file that was just uploaded: tried again later.
+    await removeTemp(rendered.dir);
   }
 }

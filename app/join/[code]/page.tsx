@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -5,11 +6,15 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { rows } from "@/lib/points/activity";
 import { eventId } from "@/lib/points/events";
 import { createClient } from "@/lib/supabase/server";
-import { mediaUrl } from "../../(clipper)/campanii/data";
+import { campaignName, mediaUrl } from "../../(clipper)/campanii/data";
 import { publicCampaign, standings } from "../../clasament/[code]/data";
 import { Guest } from "./guest";
 
-export const metadata = { title: "Intră în campanie" };
+export async function generateMetadata({ params }: PageProps<"/join/[code]">): Promise<Metadata> {
+  const [{ code }, db] = await Promise.all([params, createClient()]);
+  const campaign = await campaignName(db, "code", code);
+  return { title: campaign ? "Intră în campania " + campaign.title : "Intră în campanie" };
+}
 
 export default async function JoinPage({ params }: PageProps<"/join/[code]">) {
   const { code } = await params;

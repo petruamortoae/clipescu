@@ -43,9 +43,11 @@ export type ClippersOverview = { clippers: Clipper[]; campaigns: CampaignRef[] }
  */
 export async function getClippersOverview(companyId: string | null): Promise<ClippersOverview> {
   const db = createAdminClient();
-  let query = db.from("campaigns").select("id, title, artist_name").neq("status", "draft").order("created_at");
-  if (companyId) query = query.eq("company_id", companyId);
-  const campaigns = rows(await query).map(({ id, title, artist_name }) => ({ id, title, artist: artist_name }));
+  const campaigns = (await every((from, to) => {
+    const query = db.from("campaigns").select("id, title, artist_name").neq("status", "draft")
+      .order("created_at").order("id").range(from, to);
+    return companyId ? query.eq("company_id", companyId) : query;
+  })).map(({ id, title, artist_name }) => ({ id, title, artist: artist_name }));
   const ids = companyId === null
     ? (await every((from, to) => db.from("profiles").select("id").eq("role", "clipper").order("id").range(from, to)))
       .map(({ id }) => id)
