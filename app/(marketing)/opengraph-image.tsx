@@ -32,7 +32,7 @@ export default async function OpenGraphImage() {
   return new ImageResponse(
     <div style={{
       width: "100%", height: "100%", display: "flex", flexDirection: "column", background: ink,
-      color: white, padding: "60px 72px", overflow: "hidden", fontFamily: fonts ? "Outfit, OutfitExt" : undefined, fontWeight: 800,
+      color: white, padding: "60px 72px", overflow: "hidden", ...(fonts && { fontFamily: "Outfit, OutfitExt" }), fontWeight: 800,
     }}>
       <svg width="560" height="630" viewBox="0 0 560 630" style={{ position: "absolute", right: 0, top: 0 }}>
         <g transform="rotate(15 330 315)">
@@ -69,7 +69,8 @@ export default async function OpenGraphImage() {
     </div>,
     {
       ...size,
-      fonts,
+      // Without the web font, the key must be absent: `fonts: undefined` replaces the bundled font and the render fails.
+      ...(fonts && { fonts }),
     },
   );
 }
