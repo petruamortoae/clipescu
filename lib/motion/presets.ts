@@ -1,0 +1,131 @@
+// Shared motion presets, one per row of the table in shared PRD section 23.5.
+// Both halves import from here; nobody writes their own timings.
+//
+//   <motion.div variants={verdictApproved} initial="hidden" animate="show" />
+//
+// Rules: nothing over 400 ms except the achievement unlock and level up,
+// nothing blocks input, lists animate at most MAX_ANIMATED_ITEMS rows.
+// Reduced motion is handled by MotionProvider in the root layout.
+import type { Transition, Variants } from "motion/react";
+
+export const EASE = [0.2, 0.8, 0.2, 1] as const;
+export const SPRING: Transition = { type: "spring", stiffness: 420, damping: 32 };
+export const MAX_ANIMATED_ITEMS = 30;
+
+/** Numbers counting up on a tile. Used by CountUp. */
+export const COUNT_UP = { duration: 0.4, ease: EASE };
+
+/** Full-screen overlay. Close on tap or after ACHIEVEMENT_MS. */
+export const ACHIEVEMENT_MS = 2500;
+export const achievementOverlay: Variants = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { duration: 0.2, staggerChildren: 0.12, delayChildren: 0.1 } },
+  exit: { opacity: 0, transition: { duration: 0.2 } },
+};
+export const achievementIcon: Variants = {
+  hidden: { opacity: 0, scale: 0.2, rotate: -14, filter: "drop-shadow(0 0 0px #c6ff3d)" },
+  show: {
+    opacity: 1,
+    scale: 1,
+    rotate: 0,
+    filter: "drop-shadow(0 0 32px #c6ff3d)",
+    transition: { type: "spring", stiffness: 260, damping: 14 },
+  },
+};
+export const achievementTitle: Variants = {
+  hidden: { opacity: 0, y: 24 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE } },
+};
+
+/** The "+50" chip: floats up from the tile and fades. */
+export const pointsChip: Variants = {
+  hidden: { opacity: 0, y: 8, scale: 0.8 },
+  show: { opacity: [0, 1, 1, 0], y: -36, scale: 1, transition: { duration: 0.4, ease: EASE } },
+};
+
+/** Old level name flips out, the new one flips in. Use with AnimatePresence mode="wait". */
+export const levelUp: Variants = {
+  hidden: { opacity: 0, rotateX: 90 },
+  show: { opacity: 1, rotateX: 0, transition: { duration: 0.45, ease: EASE } },
+  exit: { opacity: 0, rotateX: -90, transition: { duration: 0.25 } },
+};
+
+/** <motion.tr layout transition={rankChange}> */
+export const rankChange: Transition = { layout: SPRING };
+/** Put on the row that moved: one flash. */
+export const rankFlash: Variants = {
+  idle: { backgroundColor: "rgba(198, 255, 61, 0)" },
+  flash: {
+    backgroundColor: ["rgba(198, 255, 61, 0.28)", "rgba(198, 255, 61, 0)"],
+    transition: { duration: 0.4 },
+  },
+};
+
+/** Put on the check mark's motion.path. */
+export const verdictApproved: Variants = {
+  hidden: { pathLength: 0, opacity: 0 },
+  show: { pathLength: 1, opacity: 1, transition: { duration: 0.35, ease: EASE } },
+};
+/** Put on the badge: one shake. */
+export const verdictRejected: Variants = {
+  hidden: { x: 0 },
+  show: { x: [0, -7, 7, -4, 4, 0], transition: { duration: 0.36 } },
+};
+
+/** The finished clip replaces the .skeleton card. */
+export const clipGenerated: Variants = {
+  hidden: { opacity: 0, scale: 0.9 },
+  show: { opacity: 1, scale: 1, transition: SPRING },
+};
+
+/** Lock icon swings open, then the locked area fades in. */
+export const lockOpen: Variants = {
+  hidden: { rotate: 0, y: 0 },
+  show: { rotate: -18, y: -3, transition: { duration: 0.25, ease: EASE } },
+};
+export const unlockedArea: Variants = {
+  hidden: { opacity: 0.25 },
+  show: { opacity: 1, transition: { duration: 0.35, delay: 0.05 } },
+};
+
+/** Completed mission: a short pulse. The bar itself is the Progress component. */
+export const missionComplete: Variants = {
+  hidden: { scale: 1 },
+  show: { scale: [1, 1.04, 1], transition: { duration: 0.35 } },
+};
+
+/** Parent and child of a list or grid that enters together. */
+export const list: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.03 } } };
+export const listItem: Variants = {
+  hidden: { opacity: 0, y: 14 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE } },
+};
+
+/** Spread on motion elements that can be pressed. */
+export const press = { whileHover: { y: -3 }, whileTap: { scale: 0.97 }, transition: SPRING };
+
+/** Spread on Recharts Bar, Line and Area. "auto" respects reduced motion. */
+export const chartDraw = {
+  isAnimationActive: "auto",
+  animationDuration: 400,
+  animationEasing: "ease-out",
+} as const;
+
+/** Confetti for achievements and level up. Does nothing with reduced motion. */
+export async function celebrate() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const { default: confetti } = await import("canvas-confetti");
+  const colors = ["#c6ff3d", "#7c5cff", "#f5f5f7"];
+  // Two tall bursts from the sides, like confetti cannons at a show.
+  for (const side of [0, 1]) {
+    confetti({
+      particleCount: 70,
+      angle: side ? 120 : 60,
+      spread: 60,
+      startVelocity: 55,
+      origin: { x: side, y: 0.8 },
+      colors,
+      zIndex: 100,
+    });
+  }
+}
