@@ -4,7 +4,8 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getCampaigns, median, usualClip, type ClipStats, type Usual } from "@/lib/analytics/aggregate";
 import { cityName } from "@/lib/analytics/cities";
-import { recomputeStats } from "@/lib/points/stats";
+import { rows } from "@/lib/points/activity";
+import { recomputeBatch } from "@/lib/points/batch";
 import { parseVerdict, type VerdictRow } from "@/lib/review/rules";
 import { computeScoresForCampaign } from "@/lib/score";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -120,15 +121,23 @@ export async function clearFlag(input: string): Promise<{ error?: string }> {
   const clip = campaign?.clips.find((one) => one.id === id);
   if (!campaign || !clip) return { error: "Nu am găsit clipul." };
 
-  const { error } = await createAdminClient()
+  const admin = createAdminClient();
+  const { error } = await admin
     .from("submissions").update({ flag_cleared_at: new Date().toISOString() }).eq("id", id);
   if (error) return { error: "Nu am putut debloca plata. Încearcă din nou." };
-  // The flag is gone, so the scores and the points can be counted again at any time.
   try {
-    await computeScoresForCampaign(campaign.id);
-    await recomputeStats(clip.clipperId, campaign.id);
+    const changed = [{ clipper_id: clip.clipperId, campaign_id: campaign.id }];
+    // The best clip sets the scale, so every score can move, and with it everybody's average.
+    // The scores of a finished campaign are final: there only the payment changes.
+    if (campaign.status !== "ended") {
+      await computeScoresForCampaign(campaign.id);
+      changed.push(...rows(await admin
+        .from("clipper_stats").select("clipper_id, campaign_id").eq("campaign_id", campaign.id)));
+    }
+    await recomputeBatch(admin, changed);
   } catch (failure) {
     console.error(failure);
+    return { error: "Plata e deblocată, dar câștigul nu s-a recalculat. Apasă încă o dată." };
   }
   revalidatePath("/companie", "layout");
   return {};

@@ -100,6 +100,11 @@
     opacity: 0;
   }
 }
+@keyframes wave {
+  to {
+    transform: scaleY(1);
+  }
+}
 @keyframes shimmer {
   to {
     background-position: -200% 0;
@@ -220,6 +225,69 @@
     transition: left 400ms ease-out;
   }
 
+  /* The press spreads from the middle. It fades slower than it starts, so a short tap shows too. */
+  .blade::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, rgb(11 11 15 / 0.35), transparent 70%);
+    opacity: 0;
+    transform: scale(0.2);
+    pointer-events: none;
+    transition:
+      opacity 400ms ease-out,
+      transform 0s 400ms;
+  }
+  .blade:active::before {
+    opacity: 1;
+    transform: scale(1.6);
+    transition: transform 220ms ease-out;
+  }
+
+  /* A trophy that is already won: light passes behind it on hover. */
+  .shine {
+    overflow: hidden;
+  }
+  .shine::after {
+    content: "";
+    position: absolute;
+    inset-block: -20%;
+    left: -60%;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.16), transparent);
+    transform: skewX(-20deg);
+    pointer-events: none;
+  }
+  .shine:hover::after {
+    left: 130%;
+    transition: left 400ms ease-out;
+  }
+
+  /* A clip that is being made: bars of sound, as long as it takes. */
+  .waveform {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 2.5rem;
+  }
+  .waveform > i {
+    width: 4px;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--color-primary);
+    transform: scaleY(0.25);
+    animation: wave 900ms ease-in-out infinite alternate;
+  }
+  .waveform > i:nth-child(3n + 1) {
+    animation-delay: -300ms;
+  }
+  .waveform > i:nth-child(3n + 2) {
+    animation-delay: -700ms;
+  }
+  .waveform > i:nth-child(4n) {
+    animation-duration: 650ms;
+  }
+
   /* Placeholder for a clip that is being generated (section 23.5). */
   .skeleton {
     background: linear-gradient(
@@ -268,11 +336,17 @@
   .pointer-light:hover {
     transform: none;
   }
-  .blade::after {
+  .blade::before,
+  .blade::after,
+  .shine::after {
     display: none;
   }
-  .skeleton {
+  .skeleton,
+  .waveform > i {
     animation: none;
+  }
+  .waveform > i:nth-child(odd) {
+    transform: scaleY(0.6);
   }
 }
 

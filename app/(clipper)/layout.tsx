@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { CompanyHeader } from "@/app/(company)/companie/_components/company-header";
 import { Button } from "@/components/ui/button";
-import { rows } from "@/lib/points/activity";
-import { ClipperHeader } from "./_components/clipper-header";
+import { ClipperBar } from "./_components/clipper-bar";
 import { getSession } from "./campanii/data";
 
 /**
@@ -34,7 +33,5 @@ async function Header() {
     );
   }
   if (viewer.role !== "clipper") return <CompanyHeader role={viewer.role} name={viewer.display_name} />;
-  const points = rows(await db.from("clipper_stats").select("points").eq("clipper_id", viewer.id))
-    .reduce((sum, row) => sum + row.points, 0);
-  return <ClipperHeader key={viewer.id} id={viewer.id} name={viewer.display_name} points={points} />;
+  return <ClipperBar db={db} viewer={viewer} />;
 }

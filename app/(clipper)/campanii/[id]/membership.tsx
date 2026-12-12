@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { Clock3, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { lockOpen, unlockedArea } from "@/lib/motion/presets";
+import { lockOpen, unlockedArea, unlockSweep } from "@/lib/motion/presets";
 import { createClient } from "@/lib/supabase/client";
 import { listen } from "@/lib/supabase/listen";
 import type { Campaign, Viewer } from "../data";
@@ -22,6 +22,10 @@ export function Membership({ campaign, viewer, status }: Props) {
   const { id, requires_approval: approval } = campaign;
   const [message, action, pending] = useActionState(joinCampaign.bind(null, id), null);
   const router = useRouter();
+  // The lock opens when the answer arrives, not again on every visit.
+  const [first] = useState(status);
+  const reduced = useReducedMotion();
+  const opened = status !== first && !reduced;
   const clipperId = viewer?.role === "clipper" ? viewer.id : null;
 
   useEffect(() => {
@@ -52,7 +56,10 @@ export function Membership({ campaign, viewer, status }: Props) {
 
   if (status === "accepted") {
     return (
-      <motion.p initial="hidden" animate="show" variants={unlockedArea} role="status" className="flex items-center gap-2 font-medium text-ok">
+      <motion.p initial={opened ? "hidden" : false} animate="show" variants={unlockedArea} role="status"
+        className="relative flex items-center gap-2 overflow-hidden rounded-card py-2 font-medium text-ok">
+        {opened && <motion.span aria-hidden variants={unlockSweep}
+          className="pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-primary/40 to-transparent" />}
         <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           strokeWidth="2" strokeLinecap="round">
           <motion.path variants={lockOpen} d="M7 11V7a5 5 0 0 1 10 0v4" />

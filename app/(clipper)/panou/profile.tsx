@@ -5,6 +5,7 @@ import { AchievementIcon } from "@/components/ui/achievement-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { CountUp } from "@/components/ui/count-up";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LevelRing } from "@/components/ui/level-ring";
 import { PageHeader } from "@/components/ui/page-header";
@@ -105,7 +106,7 @@ function Identity({ profile }: { profile: ProfileData }) {
         {bio && <p className="max-w-prose wrap-anywhere">{bio}</p>}
         <div className="max-w-md space-y-1.5">
           <p className="flex flex-wrap justify-between gap-x-4 text-sm">
-            <span><strong className="text-primary">{levelName(level.level)}</strong> · {count(points)} pct.</span>
+            <span><strong className="text-primary">{levelName(level.level)}</strong> · <CountUp value={points} /> pct.</span>
             <span className="text-muted">{level.next ? `încă ${count(level.remaining)} până la ${levelName(level.next)}` : "Nivelul maxim"}</span>
           </p>
           <Progress value={level.percent} aria-label={`Progresul nivelului ${levelName(level.level)}`} />

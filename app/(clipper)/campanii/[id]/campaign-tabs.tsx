@@ -5,7 +5,9 @@ import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Trophy } from "lucide-react";
 import { AchievementRow } from "@/components/ui/achievement-row";
-import { rankRow } from "@/lib/motion/presets";
+import { CountUp } from "@/components/ui/count-up";
+import { MAX_ANIMATED_ITEMS, rankRow } from "@/lib/motion/presets";
+import { useRankToast } from "@/lib/sim/rank-toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { quantity } from "../campaign-card";
@@ -43,7 +45,7 @@ export function Standings({ rows }: { rows: CampaignDetails["standings"] }) {
             </div>
             <p className="text-sm text-muted">{row.level === "Platina" ? "Platină" : row.level} · {quantity(row.verified_views, "vizualizare verificată", "vizualizări verificate")}</p>
           </div>
-          <strong className="text-primary">{number.format(row.points)} pct.</strong>
+          <strong className="text-primary">{index < MAX_ANIMATED_ITEMS ? <CountUp value={row.points} /> : number.format(row.points)} pct.</strong>
         </motion.li>
       ))}
     </ol>
@@ -51,6 +53,7 @@ export function Standings({ rows }: { rows: CampaignDetails["standings"] }) {
 }
 
 export function CampaignTabs({ campaign, details }: { campaign: Campaign; details: CampaignDetails }) {
+  useRankToast(details.standings, details.clipperId);
   return (
     <Tabs defaultValue="clips" className="min-w-0">
       <TabsList className="gap-0 sm:gap-1">

@@ -389,6 +389,8 @@ function summarize(slug: string, campaigns: CampaignData[]) {
       soundClicks: sum(clips, "soundClicks"),
       follows: sum(clips, "follows"),
       results: lifts.length ? Math.max(0, lift) : null,
+      /** Views of the campaigns behind these results. */
+      resultViews: measured.reduce((total, campaign) => total + campaign.verifiedViews, 0),
     },
     top: ranked.slice(0, 5).map(row(true)),
     bottom: ranked.slice(5).slice(-5).reverse().map(row(false)),

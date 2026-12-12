@@ -26,7 +26,8 @@ export function ClipperCard({ clipper, facts = [], children }: ClipperCardProps)
   ];
   return (
     <Card className="pointer-light relative h-full">
-      <div className="flex items-center gap-4">
+      {/* static: the link of the card has to reach over both parts. */}
+      <div className="static flex items-center gap-4">
         <LevelRing name={clipper.name} level={clipper.level} percent={clipper.levelPercent} avatar={clipper.avatar} />
         <div className="min-w-0 flex-1">
           {/* The whole card is the link. What can be pressed on its own lies above it. */}
@@ -35,7 +36,7 @@ export function ClipperCard({ clipper, facts = [], children }: ClipperCardProps)
           <p className="text-sm text-muted">{levelName(clipper.level)}</p>
         </div>
       </div>
-      <dl className="flex flex-wrap gap-x-8 gap-y-3">
+      <dl className="static flex flex-wrap gap-x-8 gap-y-3">
         {numbers.map(({ label, value }) => (
           <div key={label}>
             <dt className="text-sm text-muted">{label}</dt>

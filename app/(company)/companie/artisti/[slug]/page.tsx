@@ -361,17 +361,17 @@ function Funnel({ funnel, result }: { funnel: ArtistAnalytics["funnel"]; result:
     { label: "Interacțiuni", value: funnel.interactions },
     { label: "Click pe sunet", value: funnel.soundClicks },
     { label: "Urmăritori noi", value: funnel.follows },
-    { label: `${result} în plus (estimare)`, value: funnel.results },
+    { label: `${result} în plus (estimare)`, value: funnel.results, views: funnel.resultViews },
   ];
   return (
     <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-      {steps.map(({ label, value }, index) => (
+      {steps.map(({ label, value, views = funnel.views }, index) => (
         <li key={label} className="flex flex-col gap-1 rounded-card border border-border bg-surface p-5">
           <span className="text-sm text-muted first-letter:uppercase">{label}</span>
           <span className="text-2xl font-bold tabular-nums">{value === null ? "–" : count(value)}</span>
-          {index > 0 && value !== null && funnel.views > 0 && (
+          {index > 0 && value !== null && views > 0 && (
             <span className="text-sm text-muted">
-              {count((value / funnel.views) * 1000)} la 1.000 de vizualizări
+              {count((value / views) * 1000)} la 1.000 de vizualizări
             </span>
           )}
         </li>

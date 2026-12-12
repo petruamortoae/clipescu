@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import { eventId } from "@/lib/points/events";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireCampaign } from "../../../_lib/access";
 
 const inputSchema = z.object({
@@ -14,7 +16,7 @@ export type MemberChange = z.infer<typeof inputSchema>;
 /** P5.4: "Acceptă", "Respinge", and "Anulează" right after one of them. */
 export async function setMemberStatus(input: MemberChange): Promise<{ error: string | null }> {
   const { campaignId, clipperId, from, to } = inputSchema.parse(input);
-  const { supabase } = await requireCampaign(campaignId);
+  const { supabase, campaign } = await requireCampaign(campaignId);
   const { data, error } = await supabase
     .from("campaign_members")
     .update({ status: to, decided_at: to === "requested" ? null : new Date().toISOString() })
@@ -24,5 +26,18 @@ export async function setMemberStatus(input: MemberChange): Promise<{ error: str
     .select("clipper_id");
   if (error) return { error: "Nu am putut salva. Încearcă din nou." };
   // A colleague was faster.
-  return { error: data.length ? null : "Cererea a primit deja un răspuns." };
+  if (!data.length) return { error: "Cererea a primit deja un răspuns." };
+
+  // Section 25.4: the clipper hears about it on any page, also later. The answer is already
+  // saved, so a failure here only costs the announcement.
+  const events = createAdminClient().from("clipper_events");
+  const id = eventId("event:accepted:" + campaignId + ":" + clipperId);
+  const { error: failure } = to === "accepted"
+    ? await events.upsert({
+        id, clipper_id: clipperId, kind: "accepted", payload: { campaign_id: campaignId, title: campaign.title },
+      }, { ignoreDuplicates: true })
+    // Taken back: not announced any more, and a later acceptance is announced again.
+    : await events.delete().eq("id", id);
+  if (failure) console.error(failure);
+  return { error: null };
 }

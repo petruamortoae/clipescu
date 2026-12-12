@@ -84,8 +84,6 @@ export const trophyCard: Variants = {
   hidden: { opacity: 0, rotateY: -90, scale: 0.9 },
   show: { opacity: 1, rotateY: 0, scale: 1, transition: { duration: 0.35, ease: EASE } },
 };
-/** A locked slot that was tapped: one shake. */
-export const trophyLocked: Transition = { duration: 0.3 };
 
 /** Full-screen overlay. Close on tap or after ACHIEVEMENT_MS. */
 export const ACHIEVEMENT_MS = 2500;
@@ -112,13 +110,8 @@ export const pointsFlight: Variants = {
     transition: { duration: 0.4, delay: index * 0.04, ease: EASE },
   }),
 };
-/** The line that says what the points are for. Stays BONUS_MS, then the next one comes. */
-export const BONUS_MS = 2500;
-export const bonusLine: Variants = {
-  hidden: { opacity: 0, y: 8 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE } },
-  exit: { opacity: 0, transition: { duration: 0.15 } },
-};
+/** The flight and the pulse of the bar. Then the next points can start. */
+export const POINTS_MS = 700;
 
 /** Old level name flips out, the new one flips in. Use with AnimatePresence mode="wait". */
 export const levelUp: Variants = {
@@ -149,6 +142,20 @@ export const verdictRejected: Variants = {
   show: { x: [0, -7, 7, -4, 4, 0], transition: { duration: 0.36 } },
 };
 
+/** Put on the card of a clip that was just approved: one green glow. */
+export const approvedGlow: Variants = {
+  hidden: { boxShadow: "0 0 0 0 rgba(43, 214, 123, 0)" },
+  show: {
+    boxShadow: ["0 0 0 0 rgba(43, 214, 123, 0)", "0 0 36px 4px rgba(43, 214, 123, 0.55)", "0 0 0 0 rgba(43, 214, 123, 0)"],
+    transition: { duration: 0.4 },
+  },
+};
+/** The reason of a rejection slides open. Needs overflow-hidden. */
+export const reasonOpen: Variants = {
+  hidden: { height: 0, opacity: 0 },
+  show: { height: "auto", opacity: 1, transition: { duration: 0.3, ease: EASE } },
+};
+
 /** The finished clip replaces the .skeleton card. */
 export const clipGenerated: Variants = {
   hidden: { opacity: 0, scale: 0.9 },
@@ -163,6 +170,18 @@ export const lockOpen: Variants = {
 export const unlockedArea: Variants = {
   hidden: { opacity: 0.25 },
   show: { opacity: 1, transition: { duration: 0.35, delay: 0.05 } },
+};
+
+/** One band of light over the area that just opened. Needs a relative parent with overflow-hidden. */
+export const unlockSweep: Variants = {
+  hidden: { x: "-110%" },
+  show: { x: "110%", transition: { duration: 0.4, ease: EASE } },
+};
+
+/** The flame, when today's clip is in. */
+export const flamePulse: Variants = {
+  hidden: { scale: 1 },
+  show: { scale: [1, 1.35, 1], transition: { duration: 0.4, ease: EASE } },
 };
 
 /** Completed mission: a short pulse. The bar itself is the Progress component. */
@@ -200,12 +219,6 @@ export const verdictBadge: Variants = {
   hidden: { opacity: 0, scale: 0.92 },
   show: { opacity: 1, scale: 1, transition: { duration: 0.2, ease: EASE } },
   exit: { opacity: 0, scale: 0.96, transition: { duration: 0.12 } },
-};
-
-/** Use with the skeleton gradient and no CSS animation. One pass only. */
-export const clipShimmer: Variants = {
-  hidden: { backgroundPosition: "0% 50%" },
-  show: { backgroundPosition: "-200% 50%", transition: { duration: 0.4, ease: "linear" } },
 };
 
 /** For custom mission/level fills. The shared Progress component already animates. */

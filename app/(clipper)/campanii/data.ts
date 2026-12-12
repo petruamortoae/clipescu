@@ -111,7 +111,7 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
       .eq("campaign_id", id).eq("clipper_id", clipper.id).maybeSingle(),
     clipper && db.from("submissions").select("id, caption, status, platform, created_at, verdict, verdict_reason, appealed, post_url")
       .eq("campaign_id", id).eq("clipper_id", clipper.id).order("created_at", { ascending: false }),
-    clipper && db.from("library_clips").select("id, prompt, status, pick_reason, created_at")
+    clipper && db.from("library_clips").select("id, prompt, status, pick_reason, created_at, start_s")
       .eq("campaign_id", id).eq("requested_by", clipper.id).eq("origin", "prompt")
       .order("created_at", { ascending: false }),
   ]);
@@ -154,6 +154,8 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
       id: row.id, prompt: row.prompt, status: row.status,
       reason: row.status === "failed" ? row.pick_reason : null,
       delayed: prompts.get(row.id) === 0,
+      // The worker saves the moment it chose, then it starts to cut.
+      step: prompts.has(row.id) ? 1 : row.status === "processing" && row.start_s !== null ? 3 : 2,
     })),
     clips: library.data.map((clip) => ({
       id: clip.id,

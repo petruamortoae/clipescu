@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { getViewer } from "../../(clipper)/campanii/data";
+import { ClipperBar } from "../../(clipper)/_components/clipper-bar";
+import { getSession } from "../../(clipper)/campanii/data";
 import { Board } from "./board";
 import { joinUrlFor } from "./join-url";
 import { bestClip, guestIds, leaderboardAwards, publicCampaign, standings } from "./data";
@@ -12,15 +13,21 @@ export default async function LeaderboardPage({ params, searchParams }: PageProp
   const screen = query.ecran === "1";
   const demo = process.env.DEMO_MODE === "true";
   const requestSimulation = screen && query.sim === "1" && campaign.status === "live" && demo;
-  const [initial, viewer, winner] = await Promise.all([
+  const [initial, session, winner] = await Promise.all([
     standings(db, campaign.id),
-    requestSimulation ? getViewer(db) : null,
+    // The big screen belongs to the room, so it shows nobody's own rewards.
+    requestSimulation || !screen ? getSession() : null,
     screen ? null : bestClip(db, campaign.id),
   ]);
   const ids = initial.map((r) => r.clipper_id);
   const [awards, guests] = await Promise.all([leaderboardAwards(db, ids), screen ? guestIds(ids) : []]);
+  const viewer = session?.viewer;
+  const clipper = !screen && viewer?.role === "clipper" ? viewer : null;
   const joinUrl = joinUrlFor(campaign.code, process.env.NEXT_PUBLIC_APP_URL);
-  return <Board key={campaign.id} campaign={campaign} initial={initial} guests={guests} awards={awards} winner={winner}
+  return <>
+    {clipper && session && <ClipperBar db={session.db} viewer={clipper} />}
+    <Board key={campaign.id} campaign={campaign} initial={initial} guests={guests} awards={awards} winner={winner}
     screen={screen} demo={demo} drive={requestSimulation && viewer?.role === "group_admin"}
-    joinUrl={joinUrl} />;
+    joinUrl={joinUrl} clipperId={clipper?.id ?? null} />
+  </>;
 }

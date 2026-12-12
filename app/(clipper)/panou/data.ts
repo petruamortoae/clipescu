@@ -42,7 +42,7 @@ export async function dashboardData() {
   const { db, viewer } = await requireClipper();
   const id = viewer.id;
   const today = dayString(new Date());
-  const [totals, achievements, campaigns, members, missions, progress, clips, events, views, claims, settlements] = await Promise.all([
+  const [totals, achievements, campaigns, members, missions, progress, clips, events, views, claims, settlements, profile] = await Promise.all([
     totalsFor(db, id), collectionFor(db, id),
     db.from("campaigns").select("id, title, status"),
     db.from("campaign_members").select("campaign_id").eq("clipper_id", id).eq("status", "accepted"),
@@ -54,15 +54,19 @@ export async function dashboardData() {
       .eq("clipper_id", id).neq("points", 0).neq("kind", "views").order("created_at", { ascending: false }).limit(FEED),
     // Every reading adds a row. The feed shows one line per day and campaign, for the own id only.
     createAdminClient().rpc("day_points", { p_clippers: [id] }).eq("kind", "views").limit(FEED),
-    db.from("point_events").select("kind, campaign_id").eq("clipper_id", id).like("kind", "mission:%"),
+    db.from("point_events").select("kind, campaign_id, created_at").eq("clipper_id", id).like("kind", "mission:%"),
     db.from("daily_settlements").select("day, streak_length").eq("clipper_id", id)
       .order("day", { ascending: false }).limit(30),
+    db.from("profiles").select("avatar_url").eq("id", id),
   ]);
   const titles = new Map(rows(campaigns).map((row) => [row.id, row]));
   const joined = new Set(rows(members).map((row) => row.campaign_id));
   const completed = new Map(rows(progress).map((row) => [row.mission_id, row]));
   const definitions = rows(missions);
   const claimed = new Set(rows(claims).map((event) => event.campaign_id + event.kind));
+  // Just claimed: the card stays for a moment, so its reward can open.
+  const fresh = new Set(rows(claims).filter((event) => Date.now() - Date.parse(event.created_at ?? "") < 60_000)
+    .map((event) => event.campaign_id + event.kind));
   const serie = new Map(rows(settlements).map((row) => [row.day, row.streak_length]));
   const posted = rows(clips).flatMap((clip) =>
     clip.status === "posted" && clip.posted_at ? [dayNumber(clip.posted_at)] : []);
@@ -77,11 +81,11 @@ export async function dashboardData() {
   return {
     streak: { days, postedToday: posted.includes(dayNumber(new Date())), settled: serie.has(today),
       multiplier: streakMultiplier(days), next: streakMultiplier(days + 1) },
-    viewer, totals, achievements,
+    viewer, avatar: rows(profile).at(0)?.avatar_url ?? null, totals, achievements,
     // A finished mission can still be claimed after its campaign ended.
     missions: definitions.map((m) => ({ ...m, claimed: claimed.has(m.campaign_id + "mission:" + m.code) })).filter((m) =>
       !m.campaign_id || (joined.has(m.campaign_id) && (titles.get(m.campaign_id)?.status === "live" ||
-        (!m.claimed && !!completed.get(m.id)?.completed_at)))).map((m) => ({
+        ((!m.claimed || fresh.has(m.campaign_id + "mission:" + m.code)) && !!completed.get(m.id)?.completed_at)))).map((m) => ({
       ...m, campaign: m.campaign_id ? titles.get(m.campaign_id)?.title : null,
       progress: completed.get(m.id)?.progress ?? 0, complete: !!completed.get(m.id)?.completed_at,
     })),

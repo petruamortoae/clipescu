@@ -1,9 +1,11 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { CATEGORIES, TIERS, type Category } from "@/lib/achievements/catalogue";
 import type { Trophy } from "@/lib/achievements/collection";
+import { verdictRejected } from "@/lib/motion/presets";
 import { cn } from "@/lib/utils";
 import { AchievementIcon } from "./achievement-icon";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "./dialog";
@@ -49,9 +51,9 @@ function Slot({ trophy }: { trophy: Trophy }) {
   return (
     <Dialog>
       <DialogTrigger style={held ? { borderColor: `color-mix(in srgb, ${TIERS[tier].color} 45%, transparent)` } : undefined}
-        className="pointer-light relative flex w-full min-w-0 flex-col items-center gap-2 rounded-card border border-border bg-surface px-3 py-4 text-center">
+        className={cn("pointer-light relative flex w-full min-w-0 flex-col items-center gap-2 rounded-card border border-border bg-surface px-3 py-4 text-center", held && "shine")}>
         {eligible
-          ? <AchievementIcon code={code} tier={tier} plain className="size-20" />
+          ? <AchievementIcon code={code} tier={tier} plain className="z-1 size-20" />
           : <span aria-hidden className="grid size-20 place-items-center rounded-full border-2 border-dashed border-border text-4xl font-bold text-muted">?</span>}
         <strong className={cn("text-sm leading-tight wrap-anywhere", !held && "text-muted")}>{title}</strong>
         {!eligible ? <span className="text-xs leading-snug text-muted">{entry}</span> : (
@@ -80,6 +82,8 @@ function Sheet({ trophy }: { trophy: Trophy }) {
   // Plays once as the sheet opens, then on every tap.
   const [play, setPlay] = useState(1);
   const held = tier >= 0;
+  const reduced = useReducedMotion();
+  const goal = tier < 5 ? thresholds[tier + 1] : null;
   return (
     <>
       <DialogHeader>
@@ -88,13 +92,22 @@ function Sheet({ trophy }: { trophy: Trophy }) {
       </DialogHeader>
       <div className="flex items-center gap-5">
         <button type="button" aria-label={`Animează ${title}`} onClick={() => setPlay((times) => times + 1)} className="shrink-0 rounded-card">
-          <TrophyArt code={code} tier={tier} play={play} className="size-32" />
+          {/* Still locked: it shakes and does not play. */}
+          <motion.span key={held ? "held" : play} className="block" initial={held || reduced ? false : "hidden"} animate="show"
+            variants={held || reduced ? undefined : verdictRejected}>
+            <TrophyArt code={code} tier={tier} play={play} className="size-32" />
+          </motion.span>
         </button>
         <div className="min-w-0 space-y-1">
           <p className={cn("text-xl font-bold", !held && "text-muted")} style={held ? { color: TIERS[tier].color } : undefined}>
             {held ? TIERS[tier].name : "Blocat"}
           </p>
-          {eligible ? <p className="tabular-nums">Progres: {number.format(value)}</p> : <p className="text-muted">{entry}</p>}
+          {eligible ? (
+            <p className="tabular-nums">
+              Progres: {number.format(value)}
+              {goal && <span className="block text-sm text-muted">Încă {number.format(goal - value)} până la {TIERS[tier + 1].name}</span>}
+            </p>
+          ) : <p className="text-muted">{entry}</p>}
           {held && <p className="text-sm text-muted">Deținut de {share(rarity[tier])} dintre clipperi</p>}
         </div>
       </div>

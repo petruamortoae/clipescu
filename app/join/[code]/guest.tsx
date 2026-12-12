@@ -15,6 +15,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { createClient } from "@/lib/supabase/client";
 import { listen } from "@/lib/supabase/listen";
 import type { Entry } from "@/lib/sim/compare";
+import { useRankToast } from "@/lib/sim/rank-toast";
 import { useRanking } from "@/lib/sim/ranking";
 import type { PublicCampaign } from "../../clasament/[code]/data";
 import { joinAsGuest, postAsGuest } from "./actions";
@@ -28,6 +29,7 @@ type Props = {
 
 function MyRanking({ campaign, guest, initial }: { campaign: PublicCampaign; guest: Identity; initial: Entry[] }) {
   const { entries, connected } = useRanking(campaign.id, initial);
+  useRankToast(entries, guest.id);
   const position = entries.findIndex((entry) => entry.clipper_id === guest.id);
   const mine = entries[position];
   const ranked = !!mine;

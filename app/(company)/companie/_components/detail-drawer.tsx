@@ -40,6 +40,12 @@ export function DetailLink<T>({
     }
   }
 
+  /** New numbers after a change. Closed in the meantime: it stays closed. */
+  async function refresh() {
+    const loaded = await load().catch(() => null);
+    if (loaded) setDetail(loaded);
+  }
+
   return (
     <Dialog
       open={open}
@@ -59,7 +65,7 @@ export function DetailLink<T>({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {detail ? (
-          children(detail, show)
+          children(detail, refresh)
         ) : (
           <div role="status" className="flex flex-col gap-4">
             <span className="sr-only">Se încarcă</span>

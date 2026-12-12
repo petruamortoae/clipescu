@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isTrophy, type TrophyCode } from "@/lib/achievements/catalogue";
-import { ACHIEVEMENT_MS, BONUS_MS } from "@/lib/motion/presets";
+import { ACHIEVEMENT_MS, POINTS_MS } from "@/lib/motion/presets";
 import { levels } from "@/lib/points/rules";
 import { createClient } from "@/lib/supabase/client";
 import { listen } from "@/lib/supabase/listen";
@@ -11,7 +11,8 @@ import type { Json } from "@/types/database";
 
 export type Reward = { id: string; /** The event and its time: a demo reset brings the same id back. */ key: string } & (
   | { kind: "points"; source: string; points: number; label: string }
-  | { kind: "level"; level: string }
+  | { kind: "accepted"; campaign: string; title: string }
+  | { kind: "level"; level: string; /** What can be asked for from this level on. */ gifts: string[] }
   | { kind: "achievement"; code: TrophyCode; tier: number; previous: number; share: number | null });
 
 /** Rewards asked for at once. More than these come when the first ones are seen. */
@@ -20,18 +21,33 @@ const BATCH = 20;
 type Row = { id: string; kind: string; payload: Json; created_at: string | null };
 const keyOf = ({ id, created_at }: Row) => id + created_at;
 
-function read(row: Row, shares: Map<string, number>): Reward | null {
+const SOURCES: Record<string, string> = {
+  first_pass: "Clip aprobat din prima", campaign_clip: "Pragul campaniei atins",
+  impact_bonus: "Bonus de impact la finalul campaniei",
+};
+/** These fill the screen, one at a time. */
+const isBig = ({ kind }: Reward) => kind === "achievement" || kind === "level";
+const MAX_GIFTS = 3;
+
+type Gift = { title: string; min_level: string };
+function read(row: Row, shares: Map<string, number>, gifts: Gift[]): Reward | null {
   const { id, kind, payload } = row;
   const key = keyOf(row);
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
-  const { source, points, streak, mission, code, tier, previous_tier, level } = payload;
+  const { source, points, streak, mission, code, tier, previous_tier, level, campaign_id, title } = payload;
   if (kind === "points" && typeof points === "number" && typeof source === "string") {
     const label = source === "streak_bonus" ? `Bonus de serie, ziua ${streak}`
       : source === "mission" ? `Misiune · ${mission ?? "îndeplinită"}`
-        : source === "impact_bonus" ? "Bonus de impact la finalul campaniei" : "Puncte acordate";
+        : SOURCES[source] ?? "Puncte acordate";
     return { id, key, kind, source, points, label };
   }
-  if (kind === "level_up" && levels.some(({ name }) => name === level)) return { id, key, kind: "level", level: String(level) };
+  if (kind === "accepted" && typeof campaign_id === "string" && typeof title === "string") {
+    return { id, key, kind, campaign: campaign_id, title };
+  }
+  if (kind === "level_up" && levels.some(({ name }) => name === level)) {
+    const own = gifts.filter((gift) => gift.min_level.replace("ă", "a") === level);
+    return { id, key, kind: "level", level: String(level), gifts: own.slice(0, MAX_GIFTS).map((gift) => gift.title) };
+  }
   if (kind === "achievement" && typeof code === "string" && isTrophy(code) && typeof tier === "number" && tier >= 0 && tier <= 5) {
     return { id, key, kind, code, tier, previous: typeof previous_tier === "number" ? previous_tier : -1,
       share: shares.get(code + tier) ?? null };
@@ -67,17 +83,21 @@ export function useRewards(clipperId: string, initialPoints: number) {
     const db = createClient();
     async function load() {
       const { data } = await db.from("clipper_events").select("id, kind, payload, created_at").eq("clipper_id", clipperId)
-        .eq("seen", false).in("kind", ["points", "level_up", "achievement"])
+        .eq("seen", false).in("kind", ["points", "level_up", "achievement", "accepted"])
         .order("created_at").order("id").limit(BATCH);
       const unseen = data?.filter((row) => !known.current.has(keyOf(row))) ?? [];
       if (!active || !unseen.length) return;
-      const rarity = unseen.some(({ kind }) => kind === "achievement") ? (await db.rpc("achievement_rarity")).data : null;
+      const [rarity, gifts] = await Promise.all([
+        unseen.some(({ kind }) => kind === "achievement") ? db.rpc("achievement_rarity").then(({ data }) => data) : null,
+        unseen.some(({ kind }) => kind === "level_up")
+          ? db.from("rewards").select("title, min_level").gt("stock", 0).order("cost_points").then(({ data }) => data) : null,
+      ]);
       if (!active) return;
       const shares = new Map(rarity?.map(({ code, tier, share }) => [code + tier, share]));
       // Another load can be running: each event enters the queue once.
       const fresh = unseen.filter((row) => !known.current.has(keyOf(row)));
       fresh.forEach((row) => known.current.add(keyOf(row)));
-      setQueue((items) => [...items, ...fresh.flatMap((row) => read(row, shares) ?? [])]);
+      setQueue((items) => [...items, ...fresh.flatMap((row) => read(row, shares, gifts ?? []) ?? [])]);
     }
     more.current = () => void load();
     async function total() {
@@ -129,7 +149,7 @@ export function useRewards(clipperId: string, initialPoints: number) {
   const next = useCallback(() => setCurrent(null), []);
   useEffect(() => {
     if (!current || !visible) return;
-    const timer = window.setTimeout(next, current.kind === "points" ? BONUS_MS : ACHIEVEMENT_MS);
+    const timer = window.setTimeout(next, isBig(current) ? ACHIEVEMENT_MS : POINTS_MS);
     return () => window.clearTimeout(timer);
   }, [current, visible, next]);
   // The page behind shows the new trophy or the claimed points.
@@ -137,5 +157,13 @@ export function useRewards(clipperId: string, initialPoints: number) {
     if (current) return () => router.refresh();
   }, [current, router]);
 
-  return { current, next, points };
+  /** Several trophies at the end of a campaign: one tap closes them all. They stay in the profile. */
+  const waiting = queue.filter(isBig);
+  function skipAll() {
+    setQueue((items) => items.filter((item) => !isBig(item)));
+    setCurrent(null);
+    void createClient().from("clipper_events").update({ seen: true }).in("id", waiting.map(({ id }) => id)).then(() => {});
+  }
+
+  return { current, next, points, skipAll: waiting.length ? skipAll : undefined };
 }

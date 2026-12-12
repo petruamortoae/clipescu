@@ -252,6 +252,11 @@ async function cleanRehearsal() {
 
 /** Removes the demo numbers and the rehearsals. Source videos and the library stay. */
 export async function cleanDemo(): Promise<void> {
+  // The big screen may still run. Without these clips its ticks have nothing to count.
+  await write(() =>
+    db.from("submissions").update({ is_simulated: false }).in("campaign_id", CAMPAIGNS)
+      .in("clipper_id", CLIPPERS).eq("is_simulated", true),
+  );
   // Results first: a reset that stops halfway then still counts as our own data.
   await write(() => db.from("campaign_results").delete().in("campaign_id", CAMPAIGNS));
   await cleanRehearsal();
@@ -656,6 +661,10 @@ async function loadClippers() {
       .not("clipper_id", "in", `(${(live.beginners ?? []).map(clipperId).join()})`)
       .in("id", Array.from({ length: CLIPS }, (_, i) => i).filter((i) => i !== FAKE).map((i) => clipId(live, i)))
       .order("id"),
+  );
+  // A tick that was running at the reset can have announced old points and trophies.
+  await write(() =>
+    db.from("clipper_events").update({ seen: true }).in("clipper_id", CLIPPERS).eq("seen", false),
   );
   const firstClips = new Map(clips.toReversed().map((clip) => [clip.clipper_id, clip.id]));
   await write(() =>

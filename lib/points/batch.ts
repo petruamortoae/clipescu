@@ -2,7 +2,7 @@ import type { Tables } from "@/types/database";
 import { checkAchievements } from "../achievements/award";
 import { missionProgress } from "../missions/update";
 import { buildActivity, rankIn, rows, type Activity, type Admin } from "./activity";
-import { clipEventPlan } from "./events";
+import { clipEventPlan, eventId } from "./events";
 import { computePoints, levels, viewPointsDue } from "./rules";
 
 type Pair = { campaign_id: string; clipper_id: string };
@@ -110,6 +110,16 @@ export async function recomputeBatch(db: Admin, changed: Pair[], seen = false) {
 
   const changes = pending.flatMap((p) => p.changes);
   const readings = pending.flatMap((p) => p.readings);
+  // Section 25.4: the points of an approved clip fly into the XP bar. Saved before the points:
+  // after a failure in between, the retry finds the points missing and comes here again.
+  const rewards = changes.filter(({ kind }) => kind === "first_pass" || kind === "campaign_clip");
+  if (rewards.length) {
+    const { error } = await db.from("clipper_events").upsert(rewards.map((row) => ({
+      id: eventId("event:" + row.id), clipper_id: row.clipper_id, kind: "points", seen,
+      payload: { source: row.kind, points: row.points, campaign_id: row.campaign_id },
+    })), { ignoreDuplicates: true });
+    if (error) throw error;
+  }
   const writes = await Promise.all([
     readings.length ? db.rpc("award_view_points", {
       p_submissions: readings.map((clip) => clip.id), p_due: readings.map((clip) => clip.viewPoints),

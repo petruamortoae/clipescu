@@ -7,14 +7,17 @@ function Toaster() {
   return (
     <Sonner
       theme="dark"
-      position="top-center"
+      position="bottom-right"
+      visibleToasts={3}
       toastOptions={{
         style: {
           background: "var(--color-surface)",
           borderColor: "var(--color-border)",
           color: "var(--color-text)",
           borderRadius: "var(--radius-card)",
+          fontFamily: "inherit",
         },
+        actionButtonStyle: { background: "var(--color-primary)", color: "var(--color-on-primary)" },
       }}
     />
   );

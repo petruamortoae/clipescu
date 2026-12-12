@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Wallet, Eye, Flame, Layers3, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CountUp } from "@/components/ui/count-up";
+import { LevelRing } from "@/components/ui/level-ring";
 import { Progress } from "@/components/ui/progress";
 import { StatTile } from "@/components/ui/stat-tile";
 import { toast } from "@/components/ui/toast";
 import { listen } from "@/lib/supabase/listen";
-import { levelUp, MAX_ANIMATED_ITEMS, missionCheck, missionComplete, pageFade, pointsChip } from "@/lib/motion/presets";
+import { flamePulse, levelCard, levelUp, MAX_ANIMATED_ITEMS, missionCheck, missionComplete, pageFade, pointsChip } from "@/lib/motion/presets";
 import { quantity } from "../campanii/campaign-card";
 import type { Dashboard } from "./data";
 import { claimMission, syncReviews } from "./actions";
@@ -105,14 +107,31 @@ export function LiveTotals({ id, totals }: Pick<Dashboard, "totals"> & { id: str
 const factor = (value: number) => "x" + value.toLocaleString("ro-RO");
 
 /** Section 27.7: the streak that runs now and what it brings tonight. */
-export function StreakFlame({ streak }: Pick<Dashboard, "streak">) {
+export function StreakFlame({ streak, name, avatar, level }: Pick<Dashboard, "streak" | "avatar"> &
+  Pick<Dashboard["totals"], "level"> & { name: string }) {
   const { days, postedToday, settled, multiplier, next } = streak;
   const missing = days < 3 ? 3 - days : 7 - days;
   const tonight = postedToday ? multiplier : 1;
+  const reduced = useReducedMotion();
+  // The clip of today came in while the page is open: one pulse.
+  const [before, setBefore] = useState(postedToday);
+  const [pulse, setPulse] = useState(0);
+  if (before !== postedToday) {
+    setBefore(postedToday);
+    if (postedToday) setPulse(pulse + 1);
+  }
+  // Grows for a week, then it stays.
+  const size = 28 + 4 * Math.min(days, 7);
   return (
     <section aria-label="Seria ta" className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-card border border-border bg-surface p-5">
-      <Flame aria-hidden size={40} strokeWidth={1.75}
-        className={days ? (postedToday ? "fill-primary/25 text-primary" : "text-warn") : "text-muted"} />
+      <div aria-hidden className="flex items-center gap-2">
+        <LevelRing name={name} level={level.level} percent={level.percent} avatar={avatar} />
+        <motion.span key={pulse} initial={pulse && !reduced ? "hidden" : false} animate="show" variants={flamePulse}
+          className="grid size-14 place-items-center">
+          <Flame strokeWidth={1.75} style={{ width: size, height: size }}
+            className={days ? (postedToday ? "fill-primary/25 text-primary" : "text-warn") : "text-muted"} />
+        </motion.span>
+      </div>
       <div className="min-w-0 flex-1 basis-56">
         <p className="text-xl font-bold">
           {days ? quantity(days, "zi", "zile") + " la rând" : "Nicio serie pornită"}
@@ -133,17 +152,33 @@ export function StreakFlame({ streak }: Pick<Dashboard, "streak">) {
   );
 }
 
+/** The reward stays open on the card this long. */
+const OPENED_MS = 1800;
+
 export function ClaimMission({ mission }: { mission: Dashboard["missions"][number] }) {
   const router = useRouter();
+  const reduced = useReducedMotion();
   const [pending, startTransition] = useTransition();
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (!opened) return;
+    const timer = window.setTimeout(() => setOpened(false), OPENED_MS);
+    return () => window.clearTimeout(timer);
+  }, [opened]);
+  const points = "+" + mission.reward_points.toLocaleString("ro-RO");
+  if (opened) return (
+    <motion.p role="status" initial="hidden" animate="show" variants={reduced ? pageFade : levelCard}
+      className="rounded-2xl border border-primary/40 bg-primary/10 py-3 text-center text-2xl font-bold text-primary">{points} puncte</motion.p>
+  );
   if (!mission.complete || mission.claimed) return null;
   return (
     <Button size="sm" className="w-fit" disabled={pending} onClick={() => startTransition(async () => {
       const { error } = await claimMission(mission.id).catch(() => ({ error: "Nu am putut adăuga punctele. Verifică conexiunea." }));
       if (error) toast.error(error);
+      else setOpened(true);
       router.refresh();
     })}>
-      {pending ? "Se adaugă…" : "Revendică +" + mission.reward_points.toLocaleString("ro-RO")}
+      {pending ? "Se adaugă…" : "Revendică " + points}
     </Button>
   );
 }
@@ -165,7 +200,7 @@ export function MissionProgress({ mission, index }: { mission: Dashboard["missio
             </svg>
             {mission.claimed ? "Misiune îndeplinită, puncte primite" : "Misiune îndeplinită"}
           </>
-        ) : mission.progress.toLocaleString("ro-RO") + " / " + mission.target.toLocaleString("ro-RO")}
+        ) : <><CountUp value={mission.progress} /> / {mission.target.toLocaleString("ro-RO")}</>}
       </p>
     </motion.div>
   );

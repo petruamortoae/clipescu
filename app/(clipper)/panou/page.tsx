@@ -58,14 +58,14 @@ function ClipComparison({ insight, failed }: { insight?: Insight; failed: boolea
 }
 
 export default async function ClipperDashboardPage() {
-  const { viewer, totals, missions, achievements, clips, events, streak } = await dashboardData();
+  const { viewer, totals, missions, achievements, clips, events, streak, avatar } = await dashboardData();
   const insights = await clipInsights(clips).catch(() => null);
   const unlocked = achievements.filter((item) => item.tier >= 0);
   return (
     <main className="mx-auto w-full max-w-7xl space-y-8 px-4 py-8 sm:px-8 sm:py-12">
       <PageHeader title="Panoul meu" description={viewer.display_name} className="wrap-anywhere" />
       <LiveTotals id={viewer.id} totals={totals} />
-      <StreakFlame streak={streak} />
+      <StreakFlame streak={streak} name={viewer.display_name} avatar={avatar} level={totals.level} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-bold">Misiuni</h2>
         <div className="flex items-center gap-2">

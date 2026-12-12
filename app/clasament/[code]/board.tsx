@@ -9,12 +9,14 @@ import { QRCodeSVG } from "qrcode.react";
 import { AchievementRow } from "@/components/ui/achievement-row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CountUp } from "@/components/ui/count-up";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VideoCard } from "@/components/ui/video-card";
-import { rankRow } from "@/lib/motion/presets";
+import { MAX_ANIMATED_ITEMS, rankRow } from "@/lib/motion/presets";
 import type { Entry } from "@/lib/sim/compare";
+import { useRankToast } from "@/lib/sim/rank-toast";
 import { useRanking } from "@/lib/sim/ranking";
 import { createClient } from "@/lib/supabase/client";
 import type { Awards, PublicCampaign, Winner } from "./data";
@@ -27,6 +29,8 @@ const number = new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 1 });
 type Props = {
   campaign: PublicCampaign; initial: Entry[]; guests: string[]; awards: Awards; winner: Winner;
   screen: boolean; demo: boolean; drive: boolean; joinUrl: string | null;
+  /** The clipper on this phone. Null for visitors and on the big screen. */
+  clipperId: string | null;
 };
 
 // The browser origin is stable for the lifetime of the document. Resolve it
@@ -95,8 +99,9 @@ function WeeklyClip({ winner, entries }: { winner: Winner; entries: Entry[] }) {
   );
 }
 
-export function Board({ campaign, initial, guests, awards, winner, screen, demo, drive, joinUrl }: Props) {
+export function Board({ campaign, initial, guests, awards, winner, screen, demo, drive, joinUrl, clipperId }: Props) {
   const { entries, previous, newcomers, connected } = useRanking(campaign.id, initial, guests);
+  useRankToast(entries, clipperId);
   const reduced = useReducedMotion();
   const router = useRouter();
   const base = "/clasament/" + campaign.code;
@@ -146,7 +151,7 @@ export function Board({ campaign, initial, guests, awards, winner, screen, demo,
               </p>}
             </div>
             <div className="shrink-0 text-right">
-              <strong className="font-bold text-primary">{number.format(row.points)} pct.</strong>
+              <strong className="font-bold text-primary">{i < MAX_ANIMATED_ITEMS ? <CountUp value={row.points} /> : number.format(row.points)} pct.</strong>
               {!screen && <p className="text-xs text-muted">Superfan · {number.format(row.superfan_score)}</p>}
             </div>
           </motion.li>

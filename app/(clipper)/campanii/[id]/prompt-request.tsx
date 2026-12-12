@@ -2,22 +2,34 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Sparkles } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { clipShimmer, MAX_ANIMATED_ITEMS, pageFade } from "@/lib/motion/presets";
 import type { CampaignDetails } from "../data";
 import { requestClip } from "./actions";
 import { MAX_PROMPT_LENGTH, PROMPT_LIMIT, PROMPT_LIMIT_MESSAGE, SLOW_JOB_MESSAGE } from "./workflow";
+
+const STEPS = ["În așteptare", "Alegem momentul", "Montăm clipul"];
+
+/** The sound of the clip that is being made, and how far it is. */
+function Making({ step }: { step: number }) {
+  return (
+    <div role="status" className="flex items-center gap-3">
+      <span aria-hidden className="waveform">{Array.from({ length: 9 }, (_, bar) => <i key={bar} />)}</span>
+      <span>
+        <span className="block font-semibold">{STEPS[step - 1]}</span>
+        <span className="text-sm text-muted">Pasul {step} din {STEPS.length}</span>
+      </span>
+    </div>
+  );
+}
 
 export function PromptRequest({ campaignId, details }: { campaignId: string; details: CampaignDetails }) {
   const [prompt, setPrompt] = useState("");
   const [message, setMessage] = useState("");
   const [busy, start] = useTransition();
   const field = useRef<HTMLTextAreaElement>(null);
-  const reduced = useReducedMotion();
   const accepted = details.status === "accepted";
   const limited = details.promptCount >= PROMPT_LIMIT;
   const disabled = !accepted || !details.clips.length || limited || busy;
@@ -68,17 +80,10 @@ export function PromptRequest({ campaignId, details }: { campaignId: string; det
       </Card>
       {details.requests.length > 0 && (
         <ul aria-live="polite" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {details.requests.map((row, index) => (
+          {details.requests.map((row) => (
             <li key={row.id} className="min-w-0">
               <Card className="h-full items-start">
-                {row.status === "failed" ? <StatusBadge status="failed" /> : (
-                  <div className="flex items-center gap-3">
-                    <motion.div aria-hidden className="skeleton h-16 w-10 rounded-lg" style={{ animation: "none" }}
-                      initial="hidden" animate="show"
-                      variants={index < MAX_ANIMATED_ITEMS ? (reduced ? pageFade : clipShimmer) : undefined} />
-                    <Badge variant="accent">Se generează</Badge>
-                  </div>
-                )}
+                {row.status === "failed" ? <StatusBadge status="failed" /> : <Making step={row.step} />}
                 <p className="wrap-anywhere">{row.prompt}</p>
                 {row.delayed && <p className="text-sm text-warn">{SLOW_JOB_MESSAGE}</p>}
                 {row.status === "failed" && (
