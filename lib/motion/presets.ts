@@ -111,8 +111,69 @@ export const chartDraw = {
   animationEasing: "ease-out",
 } as const;
 
+/** Use the page fade for reduced motion, including effects MotionConfig cannot simplify. */
+export const pageFade: Variants = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { duration: 0.15, ease: EASE } },
+  exit: { opacity: 0, transition: { duration: 0.15, ease: EASE } },
+};
+
+/** For a keyed status label inside a layout-enabled badge. */
+export const verdictBadge: Variants = {
+  hidden: { opacity: 0, scale: 0.92 },
+  show: { opacity: 1, scale: 1, transition: { duration: 0.2, ease: EASE } },
+  exit: { opacity: 0, scale: 0.96, transition: { duration: 0.12 } },
+};
+
+/** Use with the skeleton gradient and no CSS animation. One pass only. */
+export const clipShimmer: Variants = {
+  hidden: { backgroundPosition: "0% 50%" },
+  show: { backgroundPosition: "-200% 50%", transition: { duration: 0.4, ease: "linear" } },
+};
+
+/** For custom mission/level fills. The shared Progress component already animates. */
+export const progressFill: Variants = {
+  hidden: { scaleX: 0, originX: 0 },
+  show: (percent: number = 100) => ({
+    scaleX: Math.max(0, Math.min(100, percent)) / 100,
+    originX: 0,
+    transition: { duration: 0.35, ease: EASE },
+  }),
+};
+export const missionCheck = verdictApproved;
+export const tabUnderline: Transition = { duration: 0.25, ease: EASE };
+
+/** Stable rank keys preserve layout. Skip layout and color flashes for reduced motion. */
+export function rankRow(index: number, moved: boolean, reduced: boolean | null) {
+  if (index < 0 || index >= MAX_ANIMATED_ITEMS) return {};
+  if (reduced) {
+    return moved ? { animate: { opacity: [1, 0.7, 1] }, transition: { duration: 0.25 } } : {};
+  }
+  return {
+    layout: "position" as const,
+    initial: false as const,
+    animate: moved ? "flash" : "idle",
+    variants: rankFlash,
+    transition: rankChange,
+  };
+}
+
+/** Keep the entire entrance within 400 ms even for a long grid. */
+export function gridEntrance(count: number, reduced: boolean | null) {
+  const animated = Math.max(0, Math.min(count, MAX_ANIMATED_ITEMS));
+  const staggerChildren = reduced ? 0 : Math.min(0.03, 0.1 / Math.max(1, animated - 1));
+  const parent: Variants = { hidden: {}, show: { transition: { staggerChildren } } };
+  return {
+    parent,
+    item: (index: number) => index >= 0 && index < animated
+      ? (reduced ? pageFade : listItem)
+      : undefined,
+  };
+}
+
 /** Confetti for achievements and level up. Does nothing with reduced motion. */
 export async function celebrate() {
+  if (typeof window === "undefined") return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const { default: confetti } = await import("canvas-confetti");
   const colors = ["#c6ff3d", "#7c5cff", "#f5f5f7"];
