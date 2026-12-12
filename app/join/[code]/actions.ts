@@ -4,7 +4,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { eventId } from "@/lib/points/events";
-import { recomputeStats } from "@/lib/points/stats";
+import { recomputeBatch } from "@/lib/points/batch";
 
 const join = z.object({
   campaignId: z.uuid(),
@@ -58,12 +58,16 @@ export async function postAsGuest(input: z.infer<typeof post>) {
   const parsed = post.safeParse(input);
   if (!parsed.success) return "Alege un clip din această campanie.";
   const { campaignId, clipId } = parsed.data;
-  const access = await guestAccess(campaignId);
-  if (!access?.profile || !access.joined) return unavailable;
+  const [access, { data: clip }] = await Promise.all([
+    guestAccess(campaignId),
+    (await createClient()).from("library_clips")
+      .select("id, title, moment_type, hook_type, start_s, end_s, path_clean, path_captioned")
+      .eq("id", clipId).eq("campaign_id", campaignId).eq("status", "approved").maybeSingle(),
+  ]);
+  if (!access) return unavailable;
+  // The demo was reset while this phone was choosing a clip.
+  if (!access.profile || !access.joined) return "rejoin";
   const { db, id } = access;
-  const { data: clip } = await db.from("library_clips")
-    .select("id, title, moment_type, hook_type, start_s, end_s, path_clean, path_captioned")
-    .eq("id", clipId).eq("campaign_id", campaignId).eq("status", "approved").maybeSingle();
   if (!clip || !(clip.path_captioned || clip.path_clean)) return "Clipul nu mai este disponibil. Alege altul.";
 
   // A phone can retry a dropped response without joining the ranking twice.
@@ -80,15 +84,22 @@ export async function postAsGuest(input: z.infer<typeof post>) {
     moment_type: clip.moment_type, hook_type: clip.hook_type, length_s: duration > 0 ? duration : null,
   });
   if (error && error.code !== "23505") return "Nu am putut înregistra postarea. Încearcă din nou.";
-  const { data: saved } = await db.from("submissions").select("id, created_at")
-    .eq("id", submissionId).eq("campaign_id", campaignId).eq("clipper_id", id)
-    .eq("status", "posted").eq("is_simulated", true).maybeSingle();
-  if (!saved) return "Nu am putut confirma postarea.";
-  const first = await createAdminClient().from("submission_metrics").upsert({
-    id: eventId("initial:" + saved.id), submission_id: saved.id, captured_at: saved.created_at ?? now.toISOString(),
-    views: 0, likes: 0, comments: 0, shares: 0, saves: 0, is_simulated: true,
-  }, { ignoreDuplicates: true });
-  if (first.error) return "Postarea a fost salvată. Apasă din nou pentru a porni clasamentul.";
-  await recomputeStats(id, campaignId);
-  return null;
+  let postedAt = now.toISOString();
+  if (error) {
+    // Posted before. The simulator may have moved it since, so the zero keeps its first date.
+    const { data: saved } = await db.from("submissions").select("created_at").eq("id", submissionId).maybeSingle();
+    if (!saved?.created_at) return "Nu am putut confirma postarea.";
+    postedAt = saved.created_at;
+  }
+  // Everyone in the room posts at once. The batch needs fewer round trips than recomputeStats,
+  // and no views yet means it does not have to wait for the first reading.
+  const admin = createAdminClient();
+  const [first, ranked] = await Promise.all([
+    admin.from("submission_metrics").upsert({
+      id: eventId("initial:" + submissionId), submission_id: submissionId, captured_at: postedAt,
+      views: 0, likes: 0, comments: 0, shares: 0, saves: 0, is_simulated: true,
+    }, { ignoreDuplicates: true }),
+    recomputeBatch(admin, [{ clipper_id: id, campaign_id: campaignId }]).then(() => true, () => false),
+  ]);
+  return first.error || !ranked ? "Postarea a fost salvată. Apasă din nou pentru a porni clasamentul." : null;
 }

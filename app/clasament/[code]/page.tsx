@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getViewer } from "../../(clipper)/campanii/data";
 import { Board } from "./board";
 import { joinUrlFor } from "./join-url";
-import { bestClip, leaderboardAwards, publicCampaign, standings } from "./data";
+import { bestClip, guestIds, leaderboardAwards, publicCampaign, standings } from "./data";
 
 export const metadata = { title: "Clasament" };
 
@@ -17,9 +17,10 @@ export default async function LeaderboardPage({ params, searchParams }: PageProp
     requestSimulation ? getViewer(db) : null,
     screen ? null : bestClip(db, campaign.id),
   ]);
-  const awards = await leaderboardAwards(db, initial.map((r) => r.clipper_id));
+  const ids = initial.map((r) => r.clipper_id);
+  const [awards, guests] = await Promise.all([leaderboardAwards(db, ids), screen ? guestIds(ids) : []]);
   const joinUrl = joinUrlFor(campaign.code, process.env.NEXT_PUBLIC_APP_URL);
-  return <Board key={campaign.id} campaign={campaign} initial={initial} awards={awards} winner={winner}
+  return <Board key={campaign.id} campaign={campaign} initial={initial} guests={guests} awards={awards} winner={winner}
     screen={screen} demo={demo} drive={requestSimulation && viewer?.role === "group_admin"}
     joinUrl={joinUrl} />;
 }

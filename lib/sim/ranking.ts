@@ -11,11 +11,15 @@ export function compareEntries(a: Entry, b: Entry) {
   return b.points - a.points || b.verified_views - a.verified_views || a.clipper_id.localeCompare(b.clipper_id);
 }
 
-export function useRanking(campaignId: string, initial: Entry[]) {
+/** `guests`: who is already in the game when the page opens, newest first. */
+export function useRanking(campaignId: string, initial: Entry[], guests: string[] = []) {
   const [ranking, setRanking] = useState(() => ({
-    entries: initial, previous: initial.map((r) => r.clipper_id), newcomers: [] as string[],
+    entries: initial, previous: initial.map((r) => r.clipper_id), newcomers: guests,
   }));
   const [connected, setConnected] = useState(false);
+
+  // Who was already playing. A demo reset empties the board for a moment; they are not new after it.
+  const [regulars] = useState(() => new Set(initial.map((r) => r.clipper_id).filter((id) => !guests.includes(id))));
 
   useEffect(() => {
     const db = createClient();
@@ -44,8 +48,9 @@ export function useRanking(campaignId: string, initial: Entry[]) {
         setRanking((last) => {
           const previous = last.entries.map((r) => r.clipper_id);
           const known = new Set(previous);
-          const added = entries.filter((row) => !known.has(row.clipper_id)).map((row) => row.clipper_id);
-          return { entries, previous, newcomers: [...new Set([...added, ...last.newcomers])].slice(0, 3) };
+          const added = entries
+            .filter((row) => !known.has(row.clipper_id) && !regulars.has(row.clipper_id)).map((row) => row.clipper_id);
+          return { entries, previous, newcomers: [...new Set([...added, ...last.newcomers])] };
         });
       } catch {
         if (active) setConnected(false);
@@ -82,7 +87,7 @@ export function useRanking(campaignId: string, initial: Entry[]) {
       document.removeEventListener("visibilitychange", read);
       void db.removeChannel(channel);
     };
-  }, [campaignId]);
+  }, [campaignId, regulars]);
 
   return { ...ranking, connected };
 }

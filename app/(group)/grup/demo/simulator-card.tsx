@@ -11,7 +11,7 @@ const TICK_MS = 2000;
 /** A lost call or two must not stop the show. */
 const MAX_FAILURES = 3;
 
-/** Calls the simulator while it is on. The next call waits for the previous one. */
+/** Calls the simulator every 2 seconds while it is on. A slow call delays the next one. */
 export function SimulatorCard() {
   const [running, setRunning] = useState(false);
   const [ticks, setTicks] = useState(0);
@@ -27,6 +27,7 @@ export function SimulatorCard() {
       setRunning(false);
     };
     async function tick() {
+      const started = Date.now();
       const status = await fetch("/api/sim/tick", {
         method: "POST",
         signal: controller.signal,
@@ -45,7 +46,7 @@ export function SimulatorCard() {
       } else if (++failures >= MAX_FAILURES) {
         return stop("Simulatorul nu răspunde. Verifică conexiunea și pornește-l din nou.");
       }
-      timer = setTimeout(tick, TICK_MS);
+      timer = setTimeout(tick, Math.max(100, TICK_MS - (Date.now() - started)));
     }
     void tick();
     return () => {

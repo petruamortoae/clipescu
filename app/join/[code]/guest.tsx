@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { ArrowRight, Film, Trophy } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { StatTile } from "@/components/ui/stat-tile";
 import { createClient } from "@/lib/supabase/client";
+import { listen } from "@/lib/supabase/listen";
 import { useRanking, type Entry } from "@/lib/sim/ranking";
 import type { PublicCampaign } from "../../clasament/[code]/data";
 import { joinAsGuest, postAsGuest } from "./actions";
@@ -28,6 +29,13 @@ function MyRanking({ campaign, guest, initial }: { campaign: PublicCampaign; gue
   const { entries, connected } = useRanking(campaign.id, initial);
   const position = entries.findIndex((entry) => entry.clipper_id === guest.id);
   const mine = entries[position];
+  const ranked = !!mine;
+  const wasRanked = useRef(ranked);
+  useEffect(() => {
+    // The demo was reset: start again from the nickname.
+    if (wasRanked.current && !ranked) window.location.reload();
+    wasRanked.current = ranked;
+  }, [ranked]);
   const largeTotal = Math.max(mine?.verified_views ?? 0, Math.abs(mine?.points ?? 0)) >= 1_000_000;
 
   return (
@@ -64,15 +72,13 @@ export function Guest({ campaign, clips, identity, joined, posted, initial }: Pr
 
   useEffect(() => {
     if (!guest || finished) return;
-    const db = createClient();
     const refresh = () => router.refresh();
-    const channel = db.channel("library:" + campaign.id)
+    const leave = listen((db) => db.channel("library:" + campaign.id)
       .on("postgres_changes", {
         schema: "public", table: "library_clips", event: "*", filter: "campaign_id=eq." + campaign.id,
-      }, refresh)
-      .subscribe((state) => { if (state === "SUBSCRIBED") refresh(); });
+      }, refresh), refresh);
     const timer = !clips.length ? window.setInterval(refresh, 10000) : undefined;
-    return () => { window.clearInterval(timer); void db.removeChannel(channel); };
+    return () => { window.clearInterval(timer); leave(); };
   }, [guest, finished, campaign.id, clips.length, router]);
 
   function enter(event: FormEvent<HTMLFormElement>) {
@@ -109,6 +115,7 @@ export function Guest({ campaign, clips, identity, joined, posted, initial }: Pr
     start(async () => {
       try {
         const error = await postAsGuest({ campaignId: campaign.id, clipId: clip.id });
+        if (error === "rejoin") return window.location.reload();
         if (error) return setMessage(error);
         setFinished(true);
       } catch {

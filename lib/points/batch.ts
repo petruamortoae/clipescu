@@ -18,7 +18,8 @@ async function readEvents(db: Admin, ids: string[], campaigns: string[]) {
     if (!next.length) break;
     events.push(...next);
   }
-  return events;
+  // An event saved between two pages can push the last row of one into the next.
+  return [...new Map(events.map((event) => [event.id, event])).values()];
 }
 
 // One snapshot per participant. Two samples per clip keep the query size independent

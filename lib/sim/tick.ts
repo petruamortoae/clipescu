@@ -2,8 +2,8 @@ import type { Tables } from "@/types/database";
 import { rows, type Admin } from "../points/activity";
 import { recomputeBatch } from "../points/batch";
 import { eventId } from "../points/events";
-import { computeScoreForSubmission } from "../score";
-import { drawAudience, drawMetrics, noise, personas, type ClipAttributes, type Persona, type Random } from "./personas";
+import { computeScoresForCampaign } from "../score";
+import { affinity, drawAudience, drawMetrics, noise, personas, type ClipAttributes, type Persona, type Random } from "./personas";
 
 type Sample = Omit<Tables<"submission_metrics">, "is_simulated" | "submission_id">;
 
@@ -20,7 +20,8 @@ export function nextMetric(persona: Persona, clip: ClipAttributes, previous?: Sa
     views, is_simulated: true,
     likes: (previous?.likes ?? 0) + gain(.06),
     comments: (previous?.comments ?? 0) + gain(.006),
-    shares: (previous?.shares ?? 0) + gain(.008),
+    // Follows the artist, as the loaded clips do. A flat rate would change who wins on the compare page.
+    shares: (previous?.shares ?? 0) + gain(persona.shares * (.62 + .76 * affinity(persona, clip).fit)),
     saves: (previous?.saves ?? 0) + gain(.01),
     sends: (previous?.sends ?? 0) + analytics.sends,
     profile_visits: (previous?.profile_visits ?? 0) + analytics.profile_visits,
@@ -70,9 +71,15 @@ async function advance(db: Admin) {
   const inserted = rows(metrics);
   if (!inserted.length) return 0;
   const ids = new Set(inserted.map((s) => s.submission_id));
-  // Both the median bonus and the leaderboard must use this tick's scores.
-  await Promise.all(inserted.map((row) => computeScoreForSubmission(row.submission_id)));
-  await recomputeBatch(db, clips.filter((clip) => ids.has(clip.id)));
+  // The best clip sets the scale and the median sets the bonus, so every clip and every
+  // clipper of these campaigns is counted again. Otherwise the board mixes two scales.
+  const moved = clips.filter((clip) => ids.has(clip.id));
+  const campaigns = [...new Set(moved.map((clip) => clip.campaign_id))];
+  const [others] = await Promise.all([
+    db.from("clipper_stats").select("campaign_id, clipper_id").in("campaign_id", campaigns),
+    ...campaigns.map((id) => computeScoresForCampaign(id)),
+  ]);
+  await recomputeBatch(db, [...moved, ...rows(others)]);
   return inserted.length;
 }
 

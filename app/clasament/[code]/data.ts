@@ -28,6 +28,13 @@ export async function standings(db: Client, campaignId: string) {
     .order("verified_views", { ascending: false }).order("clipper_id"));
 }
 
+/** Participants who came through the QR code, newest first. Profiles are private, ids on the board are not. */
+export async function guestIds(ids: string[]) {
+  if (!ids.length) return [];
+  return rows(await createAdminClient().from("profiles").select("id").eq("is_guest", true).in("id", ids)
+    .order("created_at", { ascending: false })).map(({ id }) => id);
+}
+
 export async function leaderboardAwards(db: Client, ids: string[]) {
   const [catalog, awards] = await Promise.all([
     db.from("achievements").select("code, title, indicator, sort").order("sort"),

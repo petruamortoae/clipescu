@@ -23,7 +23,10 @@ export function ResetCard() {
           clipperi și cereri. Durează cam 15 secunde.
         </CardDescription>
       </CardHeader>
-      <p className="text-muted">Filmările, biblioteca și clipurile încărcate de oameni rămân.</p>
+      <p className="text-muted">
+        Filmările și biblioteca rămân. Dispar invitații intrați prin QR și clipurile încărcate sau
+        cerute la repetiții din conturile demo.
+      </p>
       <Button variant="secondary" className="mt-auto w-fit" onClick={() => setAsking(true)}>
         <RotateCcw aria-hidden />
         Resetează datele demo
@@ -33,7 +36,8 @@ export function ResetCard() {
           <DialogHeader>
             <DialogTitle>Resetezi datele demo?</DialogTitle>
             <DialogDescription>
-              Cifrele crescute de simulator și deciziile despre cererile demo se pierd.
+              Se șterg definitiv invitații intrați prin QR, clipurile încărcate sau cerute din
+              conturile demo, cifrele crescute de simulator și deciziile despre cererile demo.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -12,6 +12,8 @@ type Persona = {
   code: string;
   /** Clips of each demo clipper, 80 together. */
   clippers: number[];
+  /** Clippers who just started: their clips are the least seen ones. */
+  beginners?: number[];
   /** Best first. The last one gets too few clips, on purpose. */
   moments: string[];
   hooks: string[];
@@ -39,7 +41,10 @@ const PERSONAS: Persona[] = [
   {
     campaign: "40000000-0000-4000-8000-000000000001",
     code: "1",
-    clippers: [9, 8, 7, 7, 6, 5, 5, 11, 9, 6, 4, 3],
+    // Five leaders and seven beginners under the 3,000 view threshold. A guest who scans
+    // the QR code has one clip, so they can pass a beginner, but never a leader.
+    clippers: [19, 14, 13, 1, 12, 1, 1, 14, 1, 1, 2, 1],
+    beginners: [3, 5, 6, 8, 9, 10, 11],
     moments: ["funny", "behind_scenes", "performance", "quote", "story", "emotional"],
     hooks: ["reaction", "cold_open", "text_teaser", "bold_claim", "question"],
     lengths: [[15, 20], [21, 30], [31, 45], [46, 60]],
@@ -213,10 +218,66 @@ export async function hasOtherData(): Promise<boolean> {
   return results.length > 0 && own.length === 0;
 }
 
-/** Removes the demo numbers. Uploaded videos, library clips and other clips stay. */
+/** What a rehearsal leaves behind: QR guests, and clips uploaded or asked for with the demo accounts. */
+async function cleanRehearsal() {
+  const guests = await must(() => db.from("profiles").select("id").eq("is_guest", true));
+  // In groups, so the address of the request stays short.
+  const groups = [CLIPPERS];
+  for (let i = 0; i < guests.length; i += 50) {
+    groups.push(guests.slice(i, i + 50).map(({ id }) => id));
+  }
+  for (const group of groups) {
+    const uploads = await must(() =>
+      db
+        .from("submissions")
+        .select("id, campaign_id, clipper_id, storage_path")
+        .in("campaign_id", CAMPAIGNS)
+        .in("clipper_id", group)
+        .not("storage_path", "is", null),
+    );
+    // The clipper wrote this path. It may only point into their own folder.
+    const files = uploads.flatMap(({ campaign_id, clipper_id, storage_path: file }) =>
+      file?.startsWith(`${campaign_id}/${clipper_id}/`) && !file.includes("..") ? [file] : [],
+    );
+    if (files.length) await write(() => db.storage.from("submissions").remove(files));
+    await write(() => db.from("submissions").delete().in("id", uploads.map(({ id }) => id)));
+  }
+  const ids = groups.slice(1);
+  for (const group of ids) {
+    await write(() => db.from("submissions").delete().in("clipper_id", group));
+    await write(() => db.from("reward_claims").delete().in("clipper_id", group));
+  }
+  for (const group of groups) {
+    const asked = await must(() =>
+      db
+        .from("library_clips")
+        .select("id, campaign_id, submissions(id)")
+        .eq("origin", "prompt")
+        .in("requested_by", group),
+    );
+    for (const clip of asked) {
+      // Someone else posted it: the clip stays, without its owner, who may be removed below.
+      if (clip.submissions.length) {
+        await write(() => db.from("library_clips").update({ requested_by: null }).eq("id", clip.id));
+        continue;
+      }
+      const folder = `${clip.campaign_id}/${clip.id}`;
+      const files = await must(() => db.storage.from("clips").list(folder));
+      if (files.length) {
+        await write(() => db.storage.from("clips").remove(files.map(({ name }) => `${folder}/${name}`)));
+      }
+      await write(() => db.from("library_clips").delete().eq("id", clip.id));
+    }
+  }
+  // The sign-in stays, so a phone that is still on the page can choose a new nickname.
+  for (const group of ids) await write(() => db.from("profiles").delete().in("id", group));
+}
+
+/** Removes the demo numbers and the rehearsals. Source videos and the library stay. */
 export async function cleanDemo(): Promise<void> {
   // Results first: a reset that stops halfway then still counts as our own data.
   await write(() => db.from("campaign_results").delete().in("campaign_id", CAMPAIGNS));
+  await cleanRehearsal();
   for (const table of ["campaign_members", "clipper_stats", "point_events"] as const) {
     await write(() =>
       db.from(table).delete().in("campaign_id", CAMPAIGNS).in("clipper_id", CLIPPERS),
@@ -344,6 +405,15 @@ async function loadCampaign(persona: Persona) {
     };
   });
 
+  const beginners = new Set(persona.beginners?.map(clipperId));
+  const theirs = clips.filter(({ submission }) => beginners.has(submission.clipper_id));
+  const leastSeen = clips.toSorted((a, b) => a.metrics.views - b.metrics.views).slice(0, theirs.length);
+  const free = leastSeen.filter((clip) => !theirs.includes(clip));
+  for (const { submission } of theirs.filter((clip) => !leastSeen.includes(clip))) {
+    const other = free.pop()!.submission;
+    [submission.clipper_id, other.clipper_id] = [other.clipper_id, submission.clipper_id];
+  }
+
   const results = Array.from({ length: 24 }, (_, i) => {
     const campaignDay = i - 14;
     const growth = campaignDay < 0 ? 0 : persona.lift * (0.4 + (1.2 * (campaignDay + 0.5)) / 10);
@@ -435,13 +505,14 @@ async function loadClippers() {
   await write(() => db.from("campaign_members").upsert([...members, ...applicants]));
   await recomputeBatch(db, members);
 
-  // The live simulator moves these: one clip of each clipper in the first campaign.
+  // The live simulator moves these: one clip of each leader in the first campaign.
   // Marked last, so a simulator that still runs cannot touch a half-loaded demo.
   const [live] = PERSONAS;
   const clips = await must(() =>
     db
       .from("submissions")
       .select("id, clipper_id")
+      .not("clipper_id", "in", `(${(live.beginners ?? []).map(clipperId).join()})`)
       .in("id", Array.from({ length: CLIPS }, (_, i) => i).filter((i) => i !== FAKE).map((i) => clipId(live, i)))
       .order("id"),
   );

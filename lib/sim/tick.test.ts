@@ -17,7 +17,7 @@ test("a tick adds 300 to 2500 views and engagement only on the new views", () =>
   const next = nextMetric(personas.nova, clip, previous, () => .5);
   assert.equal(next.views, 1700);
   assert.deepEqual([next.likes - first.likes, next.comments - first.comments,
-    next.shares - first.shares, next.saves - first.saves], [84, 8, 11, 14]);
+    next.shares - first.shares, next.saves - first.saves], [84, 8, 46, 14]);
   assert.equal(isSuspicious([next, first]), false);
   assert.equal(next.is_simulated, true);
 });

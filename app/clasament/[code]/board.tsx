@@ -19,10 +19,12 @@ import { createClient } from "@/lib/supabase/client";
 import type { Awards, PublicCampaign, Winner } from "./data";
 import { joinUrlFor } from "./join-url";
 
+/** Newcomers below the top 10 that fit under the QR code. */
+const MAX_NEW = 4;
 const number = new Intl.NumberFormat("ro-RO", { maximumFractionDigits: 1 });
 
 type Props = {
-  campaign: PublicCampaign; initial: Entry[]; awards: Awards; winner: Winner;
+  campaign: PublicCampaign; initial: Entry[]; guests: string[]; awards: Awards; winner: Winner;
   screen: boolean; demo: boolean; drive: boolean; joinUrl: string | null;
 };
 
@@ -50,12 +52,12 @@ function JoinCode({ code, configured }: { code: string; configured: string | nul
 function Simulator() {
   const [delayed, setDelayed] = useState(false);
   useEffect(() => {
-    let busy = false;
+    let timer: number | undefined;
     const controller = new AbortController();
     async function tick() {
-      if (busy || document.hidden) return;
-      busy = true;
+      const started = Date.now();
       try {
+        if (document.hidden) return;
         const response = await fetch("/api/sim/tick", {
           method: "POST", credentials: "same-origin", signal: controller.signal,
         });
@@ -63,11 +65,14 @@ function Simulator() {
       } catch {
         if (!controller.signal.aborted) setDelayed(true);
       } finally {
-        busy = false;
+        // Every 2 seconds, or right after a call that took longer.
+        if (!controller.signal.aborted) {
+          timer = window.setTimeout(tick, Math.max(100, 2000 - (Date.now() - started)));
+        }
       }
     }
-    const timer = window.setInterval(tick, 2000);
-    return () => { controller.abort(); window.clearInterval(timer); };
+    void tick();
+    return () => { controller.abort(); window.clearTimeout(timer); };
   }, []);
   return <Badge variant={delayed ? "warn" : "ok"}>{delayed ? "Se reia simularea…" : "Simulare activă"}</Badge>;
 }
@@ -89,15 +94,17 @@ function WeeklyClip({ winner, entries }: { winner: Winner; entries: Entry[] }) {
   );
 }
 
-export function Board({ campaign, initial, awards, winner, screen, demo, drive, joinUrl }: Props) {
-  const { entries, previous, newcomers, connected } = useRanking(campaign.id, initial);
+export function Board({ campaign, initial, guests, awards, winner, screen, demo, drive, joinUrl }: Props) {
+  const { entries, previous, newcomers, connected } = useRanking(campaign.id, initial, guests);
   const reduced = useReducedMotion();
   const router = useRouter();
   const base = "/clasament/" + campaign.code;
   const join = "/join/" + campaign.code;
   const open = campaign.status === "live" && !campaign.requires_approval;
   const shown = screen ? entries.slice(0, 10) : entries;
-  const newPlayers = newcomers.map((id) => entries.findIndex((r) => r.clipper_id === id)).filter((rank) => rank >= 10);
+  const fresh = new Set(newcomers);
+  const waiting = newcomers.map((id) => entries.findIndex((r) => r.clipper_id === id)).filter((rank) => rank >= 10);
+  const newPlayers = waiting.slice(0, MAX_NEW);
   const earned = new Map<string, Set<string>>();
   for (const award of awards.awards) {
     const codes = earned.get(award.clipper_id) ?? new Set<string>();
@@ -135,6 +142,7 @@ export function Board({ campaign, initial, awards, winner, screen, demo, drive, 
                 <Link href={"/clipper/" + row.clipper_id} className="min-w-0 truncate font-bold hover:text-primary">
                   {row.display_name}
                 </Link>
+                {screen && fresh.has(row.clipper_id) && <Badge variant="accent" className="h-auto shrink-0 px-[0.7em] py-[0.15em] text-[0.55em]">Nou</Badge>}
                 <AchievementRow achievements={badges} max={3}
                   className={screen ? "hidden shrink-0 xl:inline-flex [&_[role=img]]:size-[min(2vw,4dvh)]" : undefined} />
               </div>
@@ -183,6 +191,7 @@ export function Board({ campaign, initial, awards, winner, screen, demo, drive, 
               <span className="min-w-0 flex-1 truncate">#{rank + 1} · {entries[rank].display_name}</span>
               <span className="shrink-0 text-primary">{number.format(entries[rank].points)} pct.</span>
             </p>)}
+            {waiting.length > MAX_NEW && <p className="text-sm text-muted">și încă {waiting.length - MAX_NEW}</p>}
           </div>
         )}
       </aside>
