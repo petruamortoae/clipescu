@@ -1,6 +1,6 @@
 # Scenariu video Clipescu
 
-Video animat, 1 minut și 31 de secunde, 1920 × 1080, cu muzică. Fișierul: `clipescu-video.mp4`. Un singur clip trece prin tot filmul, de la filmarea brută până la rezultat.
+Video animat, 1 minut și 41 de secunde, 1920 × 1080, cu muzică. Fișierul: `clipescu-video.mp4`. Un singur clip trece prin tot filmul, de la filmarea brută până la rezultat.
 
 Textul pentru voce este opțional: video-ul se înțelege și fără el. Îl citești peste muzică, câte o replică pe scenă.
 
@@ -12,10 +12,11 @@ Textul pentru voce este opțional: video-ul se înțelege și fără el. Îl cit
 | 0:22–0:31 | Clip la cerere | Clipperul scrie ce momente vrea, iar ele se lipesc din filmare | Fiecare postează altceva | Vrei altceva? Scrii ce momente cauți, iar AI-ul le taie din filmare și le lipește într-un colaj. |
 | 0:31–0:43 | Verificare | Șapte reguli, una picată, corectată, apoi „Aprobat” | Artistul și brandul, protejați | Fiecare clip încărcat trece prin șapte reguli. Dacă lipsește ceva, clipperul vede motivul și corectează. |
 | 0:43–0:53 | Postare și plată | Clipul pe trei platforme, vizualizări și lei în creștere | Bugetul merge pe rezultate | Clipperii postează pe conturile lor și sunt plătiți după vizualizări. |
-| 0:53–1:02 | Misiuni și trofee | Un trofeu urcă șase trepte, seria de zile ajunge la ×1,5 | Clipperii au de ce să revină | Misiunile, trofeele și seria de zile îi aduc înapoi. |
-| 1:02–1:12 | Clasament live | Cod QR, telefon și un loc care urcă până pe primul | Evenimentul devine campanie | Publicul scanează un cod și intră în clasament, în direct. |
-| 1:12–1:24 | Analytics | Rețeta fiecărui artist, harta și ora cea mai bună | Știi ce postezi mai departe | Compania vede ce moment, ce durată, ce oră și ce oraș merg la fiecare artist. |
-| 1:24–1:31 | Final | Zid de clipuri, numele și clipescu.ro | | Filmezi o dată. Clipperii te duc peste tot. |
+| 0:53–1:02 | Conținut original | Un comutator se pornește, apoi apar trei clipuri filmate de clipperi (dans, reacție, poveste), cu piesa campaniei, și primesc „Aprobat” | Campanie și fără filmare | Nu ai filmare? Pornești conținutul original, iar clipperii filmează propriile videouri cu piesa ta. Un om din echipă confirmă că se aude piesa. |
+| 1:02–1:12 | Misiuni și trofee | Un trofeu urcă șase trepte, seria de zile ajunge la ×1,5 | Clipperii au de ce să revină | Misiunile, trofeele și seria de zile îi aduc înapoi. |
+| 1:12–1:22 | Clasament live | Cod QR, telefon și un loc care urcă până pe primul | Evenimentul devine campanie | Publicul scanează un cod și intră în clasament, în direct. |
+| 1:22–1:34 | Analytics | Rețeta fiecărui artist, harta și ora cea mai bună | Știi ce postezi mai departe | Compania vede ce moment, ce durată, ce oră și ce oraș merg la fiecare artist. |
+| 1:34–1:41 | Final | Zid de clipuri, numele și clipescu.ro | | Filmezi o dată. Clipperii te duc peste tot. |
 
 ## Ce e real și ce e demonstrativ
 
