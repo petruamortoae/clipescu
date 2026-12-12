@@ -107,7 +107,7 @@ export function CampaignCard({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Clock3 size={16} aria-hidden />
-            {daysLeft === null ? "Fără termen" : daysLeft === 0 ? "Termen încheiat" :
+            {campaign.status === "ended" ? "Încheiată" : daysLeft === null ? "Fără termen" : daysLeft === 0 ? "Termen încheiat" :
               daysLeft === 1 ? "O zi rămasă" : quantity(daysLeft, "zi", "zile") + " rămase"}
           </span>
         </div>

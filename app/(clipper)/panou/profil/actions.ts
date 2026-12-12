@@ -55,7 +55,7 @@ export async function saveProfile(form: FormData): Promise<{ error: string | nul
   }).eq("id", viewer.id);
   if (error) return failed;
   const old = profile.avatar_url?.split("/avatars/")[1];
-  if (old && avatar_url !== profile.avatar_url) await db.storage.from("avatars").remove([old]);
+  if (old?.startsWith(viewer.id + "/") && !old.includes("..") && avatar_url !== profile.avatar_url) await db.storage.from("avatars").remove([old]);
   revalidatePath("/panou/profil");
   return { error: null };
 }

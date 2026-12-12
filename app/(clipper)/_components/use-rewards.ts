@@ -9,27 +9,31 @@ import { createClient } from "@/lib/supabase/client";
 import { listen } from "@/lib/supabase/listen";
 import type { Json } from "@/types/database";
 
-export type Reward =
-  | { id: string; kind: "points"; source: string; points: number; label: string }
-  | { id: string; kind: "level"; level: string }
-  | { id: string; kind: "achievement"; code: TrophyCode; tier: number; previous: number; share: number | null };
+export type Reward = { id: string; /** The event and its time: a demo reset brings the same id back. */ key: string } & (
+  | { kind: "points"; source: string; points: number; label: string }
+  | { kind: "level"; level: string }
+  | { kind: "achievement"; code: TrophyCode; tier: number; previous: number; share: number | null });
 
 /** Rewards asked for at once. More than these come when the first ones are seen. */
 const BATCH = 20;
 
-type Row = { id: string; kind: string; payload: Json };
-function read({ id, kind, payload }: Row, shares: Map<string, number>): Reward | null {
+type Row = { id: string; kind: string; payload: Json; created_at: string | null };
+const keyOf = ({ id, created_at }: Row) => id + created_at;
+
+function read(row: Row, shares: Map<string, number>): Reward | null {
+  const { id, kind, payload } = row;
+  const key = keyOf(row);
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
   const { source, points, streak, mission, code, tier, previous_tier, level } = payload;
   if (kind === "points" && typeof points === "number" && typeof source === "string") {
     const label = source === "streak_bonus" ? `Bonus de serie, ziua ${streak}`
       : source === "mission" ? `Misiune · ${mission ?? "îndeplinită"}`
         : source === "impact_bonus" ? "Bonus de impact la finalul campaniei" : "Puncte acordate";
-    return { id, kind, source, points, label };
+    return { id, key, kind, source, points, label };
   }
-  if (kind === "level_up" && levels.some(({ name }) => name === level)) return { id, kind: "level", level: String(level) };
+  if (kind === "level_up" && levels.some(({ name }) => name === level)) return { id, key, kind: "level", level: String(level) };
   if (kind === "achievement" && typeof code === "string" && isTrophy(code) && typeof tier === "number" && tier >= 0 && tier <= 5) {
-    return { id, kind, code, tier, previous: typeof previous_tier === "number" ? previous_tier : -1,
+    return { id, key, kind, code, tier, previous: typeof previous_tier === "number" ? previous_tier : -1,
       share: shares.get(code + tier) ?? null };
   }
   return null;
@@ -50,6 +54,7 @@ export function useRewards(clipperId: string, initialPoints: number) {
   const [queue, setQueue] = useState<Reward[]>([]);
   const [current, setCurrent] = useState<Reward | null>(null);
   const known = useRef(new Set<string>());
+  const more = useRef<(() => void) | null>(null);
   const claims = useRef(new Map<string, Promise<boolean>>());
   const visible = useSyncExternalStore(onVisibility, () => !document.hidden, () => true);
   const [points, setPoints] = useState(initialPoints);
@@ -61,19 +66,20 @@ export function useRewards(clipperId: string, initialPoints: number) {
     let timer: number | undefined;
     const db = createClient();
     async function load() {
-      const { data } = await db.from("clipper_events").select("id, kind, payload").eq("clipper_id", clipperId)
+      const { data } = await db.from("clipper_events").select("id, kind, payload, created_at").eq("clipper_id", clipperId)
         .eq("seen", false).in("kind", ["points", "level_up", "achievement"])
         .order("created_at").order("id").limit(BATCH);
-      const unseen = data?.filter(({ id }) => !known.current.has(id)) ?? [];
+      const unseen = data?.filter((row) => !known.current.has(keyOf(row))) ?? [];
       if (!active || !unseen.length) return;
       const rarity = unseen.some(({ kind }) => kind === "achievement") ? (await db.rpc("achievement_rarity")).data : null;
       if (!active) return;
       const shares = new Map(rarity?.map(({ code, tier, share }) => [code + tier, share]));
       // Another load can be running: each event enters the queue once.
-      const fresh = unseen.filter(({ id }) => !known.current.has(id));
-      fresh.forEach(({ id }) => known.current.add(id));
+      const fresh = unseen.filter((row) => !known.current.has(keyOf(row)));
+      fresh.forEach((row) => known.current.add(keyOf(row)));
       setQueue((items) => [...items, ...fresh.flatMap((row) => read(row, shares) ?? [])]);
     }
+    more.current = () => void load();
     async function total() {
       const { data } = await db.from("clipper_stats").select("points").eq("clipper_id", clipperId);
       if (active && data) setPoints(data.reduce((sum, row) => sum + row.points, 0));
@@ -102,17 +108,23 @@ export function useRewards(clipperId: string, initialPoints: number) {
   useEffect(() => {
     if (!head) return;
     let active = true;
-    const claim = claims.current.get(head.id) ?? Promise.resolve(createClient().from("clipper_events")
+    const claim = claims.current.get(head.key) ?? Promise.resolve(createClient().from("clipper_events")
       .update({ seen: true }).eq("id", head.id).eq("seen", false).select("id"))
       .then(({ data }) => data === null || data.length > 0);
-    claims.current.set(head.id, claim);
+    claims.current.set(head.key, claim);
     void claim.then((mine) => {
       if (!active) return;
-      setQueue((items) => items.filter(({ id }) => id !== head.id));
+      setQueue((items) => items.filter(({ key }) => key !== head.key));
       if (mine) setCurrent(head);
     });
     return () => { active = false; };
   }, [head]);
+
+  // A batch was played to the end: the ones after it.
+  const idle = !current && queue.length === 0;
+  useEffect(() => {
+    if (idle && known.current.size) more.current?.();
+  }, [idle]);
 
   const next = useCallback(() => setCurrent(null), []);
   useEffect(() => {

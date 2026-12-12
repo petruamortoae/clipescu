@@ -28,16 +28,20 @@ export async function profileData(publicId?: string) {
     .eq("id", id).eq("role", "clipper")).at(0);
   if (!profile) notFound();
 
-  const [totals, trophies, stats, campaigns, clips, best, gains, views, missions, staff] = await Promise.all([
+  const [totals, trophies, stats, members, campaigns, clips, best, gains, views, missions, staff] = await Promise.all([
     totalsFor(session.db, id), collectionFor(session.db, id),
     admin.from("clipper_stats").select("campaign_id, points, verified_views, earnings_ron, final_rank, updated_at").eq("clipper_id", id),
+    admin.from("campaign_members").select("campaign_id").eq("clipper_id", id).eq("status", "accepted"),
     admin.from("campaigns").select("id, code, title, artist_name, artist_slug, company_id, status").in("status", ["live", "ended"]),
     every((from, to) => admin.from("submissions").select("campaign_id, status, first_pass, posted_at").eq("clipper_id", id)
       .order("id").range(from, to)),
     admin.from("scores").select(`total, submissions!inner(id, clipper_id, campaign_id, caption, platform, post_url, storage_path,
       library_clips(title, path_captioned, thumbnail_path), submission_metrics(views, likes, comments, shares))`)
       .eq("submissions.clipper_id", id).eq("submissions.status", "posted").not("total", "is", null)
-      .order("total", { ascending: false }).limit(8),
+      .order("total", { ascending: false })
+      .order("captured_at", { referencedTable: "submissions.submission_metrics", ascending: false, nullsFirst: false })
+      .order("id", { referencedTable: "submissions.submission_metrics" })
+      .limit(2, { referencedTable: "submissions.submission_metrics" }).limit(8),
     // Without the readings, which have their own function below: a busy clip has thousands.
     every((from, to) => admin.from("point_events").select("campaign_id, kind, points, created_at, day").eq("clipper_id", id)
       .not("kind", "in", "(views,first_pass)").order("id").range(from, to)),
@@ -51,11 +55,14 @@ export async function profileData(publicId?: string) {
   const board = mine.length ? await every((from, to) => admin.from("clipper_stats")
     .select("clipper_id, campaign_id, points, verified_views").in("campaign_id", mine.map((row) => row.campaign_id))
     .order("campaign_id").order("clipper_id").range(from, to)) : [];
-  const joined = mine.map((row) => {
-    const { code, title, artist_name, status } = shown.get(row.campaign_id)!;
-    return { id: row.campaign_id, code, title, artist: artist_name, ended: status === "ended", points: row.points,
-      rank: row.final_rank ?? rankIn(board.filter((one) => one.campaign_id === row.campaign_id), id) };
-  }).sort((a, b) => a.rank - b.rank || b.points - a.points);
+  // The results appear with the first points. A campaign counts from the moment of joining.
+  const joinedIds = new Set([...mine, ...rows(members)].map((row) => row.campaign_id).filter((one) => shown.has(one)));
+  const joined = [...joinedIds].map((campaignId) => {
+    const { code, title, artist_name, status } = shown.get(campaignId)!;
+    const row = mine.find((one) => one.campaign_id === campaignId);
+    return { id: campaignId, code, title, artist: artist_name, ended: status === "ended", points: row?.points ?? 0,
+      rank: row ? row.final_rank ?? rankIn(board.filter((one) => one.campaign_id === campaignId), id) : null };
+  }).sort((a, b) => (a.rank ?? Infinity) === (b.rank ?? Infinity) ? b.points - a.points : (a.rank ?? Infinity) - (b.rank ?? Infinity));
 
   const own = viewer?.id === id;
   const companyId = staff ? rows(staff).company_id : null;
@@ -100,7 +107,7 @@ export async function profileData(publicId?: string) {
       return mission && row.created_at
         ? [{ key: row.campaign_id + row.kind, at: row.created_at, title: mission.title, detail: "Misiune îndeplinită" }] : [];
     });
-    const places = joined.filter(({ ended, rank }) => ended && Number.isFinite(rank)).map((campaign) => ({
+    const places = joined.filter(({ ended, rank }) => ended && rank !== null).map((campaign) => ({
       key: "rank" + campaign.id, at: mine.find((row) => row.campaign_id === campaign.id)?.updated_at ?? "",
       title: `Locul ${campaign.rank} în ${campaign.title}`, detail: "Campanie încheiată",
     }));

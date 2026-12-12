@@ -10,7 +10,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { quantity } from "../campaign-card";
 import type { Campaign, CampaignDetails } from "../data";
-import { CampaignActivity } from "./activity";
 import { Clips } from "./clips";
 import { MyClips } from "./my-clips";
 import { Rules } from "./rules";
@@ -21,7 +20,7 @@ const tabs = [
 
 const number = new Intl.NumberFormat("ro-RO");
 
-function Standings({ rows }: { rows: CampaignDetails["standings"] }) {
+export function Standings({ rows }: { rows: CampaignDetails["standings"] }) {
   const reduced = useReducedMotion();
   const order = rows.map((row) => row.clipper_id);
   const [positions, setPositions] = useState({ current: order, previous: order });
@@ -34,7 +33,7 @@ function Standings({ rows }: { rows: CampaignDetails["standings"] }) {
       {rows.map((row, index) => (
         <motion.li key={row.clipper_id} className="flex items-center gap-3 p-4 tabular-nums"
           {...rankRow(index, positions.previous[index] !== row.clipper_id, reduced)}>
-          <span className="w-6 shrink-0 text-muted">{index + 1}.</span>
+          <span className="w-6 shrink-0 text-muted">{row.final_rank ?? index + 1}.</span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <Link className="wrap-anywhere font-semibold hover:text-primary" href={"/clipper/" + row.clipper_id}>
@@ -54,7 +53,6 @@ function Standings({ rows }: { rows: CampaignDetails["standings"] }) {
 export function CampaignTabs({ campaign, details }: { campaign: Campaign; details: CampaignDetails }) {
   return (
     <Tabs defaultValue="clips" className="min-w-0">
-      <CampaignActivity campaignId={campaign.id} details={details} />
       <TabsList className="gap-0 sm:gap-1">
         {tabs.map(([value, name]) => (
           <TabsTrigger key={value} value={value} className="px-2 text-[13px] sm:px-4 sm:text-sm">

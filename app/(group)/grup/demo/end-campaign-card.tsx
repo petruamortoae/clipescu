@@ -1,7 +1,9 @@
 "use client";
 
-import { Flag } from "lucide-react";
+import { Flag, Trophy } from "lucide-react";
+import Link from "next/link";
 import { useState, useTransition } from "react";
+import { AchievementIcon } from "@/components/ui/achievement-icon";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -10,9 +12,15 @@ import {
 import { toast } from "@/components/ui/toast";
 import { endCampaign, type FinalResult } from "./actions";
 
-type Campaign = { id: string; title: string; status: string };
+type Campaign = { id: string; code: string; title: string; status: string };
 
-/** Section 27.4: the impact bonus, then the final ranks. */
+function unlocked({ ranking }: NonNullable<FinalResult["final"]>) {
+  const total = ranking.reduce((sum, row) => sum + row.trophies.length, 0);
+  if (!total) return "Niciun achievement nou.";
+  return total === 1 ? "Un achievement deblocat." : `${total}${total % 100 < 20 && total % 100 > 0 ? "" : " de"} achievements deblocate.`;
+}
+
+/** Sections 26.2 and 27.4: the impact bonus, the final ranks, then the trophies of the campaign. */
 export function EndCampaignCard({ campaigns }: { campaigns: Campaign[] }) {
   const [id, setId] = useState(campaigns[0]?.id ?? "");
   const [asking, setAsking] = useState(false);
@@ -26,7 +34,7 @@ export function EndCampaignCard({ campaigns }: { campaigns: Campaign[] }) {
         <CardTitle>Finalul campaniei</CardTitle>
         <CardDescription>
           Clipperii cu scor superfan peste mediana campaniei primesc +25% la puncte. Apoi se
-          stabilesc locurile finale.
+          stabilesc locurile finale și se dau achievements: Top 10, Podium și Campion.
         </CardDescription>
       </CardHeader>
       <label className="grid gap-2 text-sm text-muted">
@@ -44,12 +52,13 @@ export function EndCampaignCard({ campaigns }: { campaigns: Campaign[] }) {
       <div aria-live="polite">
         {final && (
           <>
-            <p className="text-muted">{final.title} s-a încheiat.</p>
+            <p className="text-muted">{final.title} s-a încheiat. {unlocked(final)}</p>
             <ol className="mt-3 divide-y divide-border border-y border-border tabular-nums">
-              {final.ranking.slice(0, 10).map(({ name, points, rank, bonus }) => (
-                <li key={rank} className="flex items-baseline gap-3 py-2">
+              {final.ranking.slice(0, 10).map(({ name, points, rank, bonus, trophies }) => (
+                <li key={rank} className="flex items-center gap-3 py-2">
                   <span className="w-6 shrink-0 text-muted">{rank}</span>
                   <span className="min-w-0 flex-1 truncate">{name}</span>
+                  {trophies.map(({ code, tier }) => <AchievementIcon key={code} code={code} tier={tier} className="size-8" />)}
                   {bonus > 0 && <span className="text-sm text-primary">+{bonus.toLocaleString("ro-RO")}</span>}
                   <strong className="shrink-0">{points.toLocaleString("ro-RO")} pct.</strong>
                 </li>
@@ -58,10 +67,17 @@ export function EndCampaignCard({ campaigns }: { campaigns: Campaign[] }) {
           </>
         )}
       </div>
-      <Button variant="secondary" className="mt-auto w-fit" disabled={!selected} onClick={() => setAsking(true)}>
-        <Flag aria-hidden />
-        Încheie campania
-      </Button>
+      <div className="mt-auto flex flex-wrap gap-3">
+        <Button variant="secondary" disabled={!selected} onClick={() => setAsking(true)}>
+          <Flag aria-hidden />
+          Încheie campania
+        </Button>
+        {selected && (
+          <Button asChild variant="ghost">
+            <Link href={`/clasament/${selected.code}?ecran=1`} target="_blank"><Trophy aria-hidden />Ecran mare</Link>
+          </Button>
+        )}
+      </div>
       <Dialog open={asking} onOpenChange={(open) => !pending && setAsking(open)}>
         <DialogContent>
           <DialogHeader>

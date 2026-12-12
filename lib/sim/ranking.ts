@@ -1,15 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Tables } from "@/types/database";
 import { createClient } from "@/lib/supabase/client";
-
-export type Entry = Pick<Tables<"clipper_stats">, "clipper_id" | "display_name" | "level" |
-  "verified_views" | "points" | "superfan_score">;
-
-export function compareEntries(a: Entry, b: Entry) {
-  return b.points - a.points || b.verified_views - a.verified_views || a.clipper_id.localeCompare(b.clipper_id);
-}
+import { compareEntries, type Entry } from "./compare";
 
 /** `guests`: who is already in the game when the page opens, newest first. */
 export function useRanking(campaignId: string, initial: Entry[], guests: string[] = []) {
@@ -38,7 +31,7 @@ export function useRanking(campaignId: string, initial: Entry[], guests: string[
       reading = true;
       try {
         const { data, error } = await db.from("clipper_stats")
-          .select("clipper_id, display_name, level, verified_views, points, superfan_score")
+          .select("clipper_id, display_name, level, verified_views, points, superfan_score, final_rank")
           .eq("campaign_id", campaignId);
         if (!active) return;
         if (error) { setConnected(false); return; }

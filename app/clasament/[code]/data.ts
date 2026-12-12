@@ -2,6 +2,7 @@ import "server-only";
 
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { compareEntries } from "@/lib/sim/compare";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
 import { every, rows } from "@/lib/points/activity";
@@ -23,9 +24,8 @@ export async function publicCampaign(db: Client, raw: string) {
 export type PublicCampaign = Awaited<ReturnType<typeof publicCampaign>>;
 
 export async function standings(db: Client, campaignId: string) {
-  return rows(await db.from("clipper_stats").select("clipper_id, display_name, level, verified_views, points, superfan_score")
-    .eq("campaign_id", campaignId).order("points", { ascending: false })
-    .order("verified_views", { ascending: false }).order("clipper_id"));
+  return rows(await db.from("clipper_stats").select("clipper_id, display_name, level, verified_views, points, superfan_score, final_rank")
+    .eq("campaign_id", campaignId)).sort(compareEntries);
 }
 
 /** Participants who came through the QR code, newest first. Profiles are private, ids on the board are not. */

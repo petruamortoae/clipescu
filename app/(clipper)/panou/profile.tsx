@@ -71,7 +71,7 @@ export async function Profile({ publicId }: { publicId?: string }) {
               {campaigns.map((campaign) => (
                 <li key={campaign.id} className="relative flex items-center gap-4 px-5 py-4">
                   <span className="w-12 shrink-0 text-2xl font-bold text-primary tabular-nums">
-                    <span className="sr-only">Locul </span>{campaign.rank}
+                    {campaign.rank === null ? "–" : <><span className="sr-only">Locul </span>{campaign.rank}</>}
                   </span>
                   <div className="min-w-0 flex-1">
                     <Link href={`/clasament/${campaign.code}`} className="font-medium wrap-anywhere after:absolute after:inset-0">{campaign.title}</Link>
@@ -100,7 +100,7 @@ function Identity({ profile }: { profile: ProfileData }) {
       <div className="min-w-0 flex-1 space-y-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h2 className="text-3xl font-bold tracking-tight wrap-anywhere">{name}</h2>
-          {top && <Badge variant="primary"><Trophy aria-hidden />Locul {top.rank} în {top.title}</Badge>}
+          {top && top.rank !== null && <Badge variant="primary"><Trophy aria-hidden />Locul {top.rank} în {top.title}</Badge>}
         </div>
         {bio && <p className="max-w-prose wrap-anywhere">{bio}</p>}
         <div className="max-w-md space-y-1.5">

@@ -65,28 +65,28 @@ drop table seed_users;
 -- other campaigns into NOVA's analytics.
 insert into public.campaigns (
   id, company_id, code, title, artist_name, artist_slug, track_title, description,
-  status, result_label, campaign_points, requires_approval, starts_at, ends_at
+  status, result_label, campaign_points, budget_ron, requires_approval, starts_at, ends_at
 ) values
   ('40000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'NOVA1',
    'NOVA: Miez de noapte', 'NOVA', 'nova', 'Miez de noapte',
    'Clipuri scurte din filmările pentru noul single pop al artistei NOVA.',
-   'live', 'ascultari', 500, false, now() - interval '10 days', now() + interval '20 days'),
+   'live', 'ascultari', 500, 25000, false, now() - interval '10 days', now() + interval '20 days'),
   ('40000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', 'RADU1',
    'Radu K: Betonul', 'Radu K', 'radu-k', 'Betonul',
    'Replicile tari din sesiunea de trap „Betonul”. Intrarea se face pe bază de cerere.',
-   'live', 'ascultari', 500, true, now() - interval '10 days', now() + interval '20 days'),
+   'live', 'ascultari', 500, 15000, true, now() - interval '10 days', now() + interval '20 days'),
   ('40000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001', 'ILIN1',
    'Ilinca Dor: Scrisori', 'Ilinca Dor', 'ilinca-dor', 'Scrisori',
    'Poveștile din spatele baladei „Scrisori”, spuse de Ilinca Dor.',
-   'live', 'ascultari', 500, false, now() - interval '10 days', now() + interval '20 days'),
+   'live', 'ascultari', 500, 10000, false, now() - interval '10 days', now() + interval '20 days'),
   ('40000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000002', 'FEST1',
    'Festival Demo 2027: early bird', 'Festival Demo', 'festival-demo', null,
    'Momente de la ediția trecută, pentru biletele early bird 2027.',
-   'live', 'bilete', 500, false, now() - interval '10 days', now() + interval '20 days'),
+   'live', 'bilete', 500, 5000, false, now() - interval '10 days', now() + interval '20 days'),
   ('40000000-0000-4000-8000-000000000005', '10000000-0000-4000-8000-000000000003', 'FILM1',
    'Studio Demo: trailer oficial', 'Studio Demo', 'studio-demo', null,
    'Campanie în pregătire pentru trailerul noului film.',
-   'draft', 'vizionari trailer', 500, false, null, null)
+   'draft', 'vizionari trailer', 500, 5000, false, null, null)
 on conflict do nothing;
 
 -- Missions for NOVA1 ---------------------------------------------------------

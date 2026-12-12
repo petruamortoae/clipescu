@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { every } from "@/lib/points/activity";
 import { median } from "@/lib/points/rules";
+import { compareEntries } from "@/lib/sim/compare";
 import { rewardTitle } from "../recompense/title";
 import { campaignDay, queuedJobs, verdictChecks } from "./[id]/workflow-server";
 
@@ -38,10 +39,11 @@ export function mediaUrl(db: Client, bucket: "covers" | "clips", path: string | 
   return db.storage.from(bucket).getPublicUrl(key).data.publicUrl;
 }
 
+/** The live campaigns. With an id: that one, also after its end, when the page shows the final places. */
 export async function getCampaigns(db: Client, campaignId?: string) {
   let query = db.from("campaigns")
-    .select("id, code, company_id, title, artist_name, track_title, description, cover_url, ends_at, rate_per_1k_ron, campaign_points, requires_approval, budget_ron, min_views_threshold, max_paid_views_per_clip, daily_submission_cap")
-    .eq("status", "live").order("ends_at", { ascending: true, nullsFirst: false }).order("id");
+    .select("id, code, status, company_id, title, artist_name, track_title, description, cover_url, ends_at, rate_per_1k_ron, campaign_points, requires_approval, budget_ron, min_views_threshold, max_paid_views_per_clip, daily_submission_cap")
+    .in("status", campaignId ? ["live", "ended"] : ["live"]).order("ends_at", { ascending: true, nullsFirst: false }).order("id");
   if (campaignId) query = query.eq("id", campaignId);
   const { data, error } = await query;
   if (error) throw new Error("Nu am putut încărca lista campaniilor.");
@@ -103,8 +105,8 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
   const [library, standings, membership, submissions, requests] = await Promise.all([
     db.from("library_clips").select("id, title, hook_text, thumbnail_path, path_captioned, path_clean, origin, requested_by")
       .eq("campaign_id", id).eq("status", "approved").order("created_at", { ascending: false }),
-    db.from("clipper_stats").select("clipper_id, display_name, level, verified_views, points, approved_clips, superfan_score")
-      .eq("campaign_id", id).order("points", { ascending: false }).order("verified_views", { ascending: false }).order("clipper_id"),
+    db.from("clipper_stats").select("clipper_id, display_name, level, verified_views, points, approved_clips, superfan_score, final_rank")
+      .eq("campaign_id", id),
     clipper && db.from("campaign_members").select("status")
       .eq("campaign_id", id).eq("clipper_id", clipper.id).maybeSingle(),
     clipper && db.from("submissions").select("id, caption, status, platform, created_at, verdict, verdict_reason, appealed, post_url")
@@ -163,7 +165,7 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
       captioned: Boolean(clip.path_captioned),
       clean: Boolean(clip.path_clean),
     })),
-    standings: standings.data.map((row) => ({
+    standings: standings.data.toSorted(compareEntries).map((row) => ({
       ...row, achievements: unlocked.filter((award) => award.clipper_id === row.clipper_id),
     })),
     status: membership?.data?.status ?? null,

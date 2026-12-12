@@ -14,7 +14,8 @@ import { Progress } from "@/components/ui/progress";
 import { StatTile } from "@/components/ui/stat-tile";
 import { createClient } from "@/lib/supabase/client";
 import { listen } from "@/lib/supabase/listen";
-import { useRanking, type Entry } from "@/lib/sim/ranking";
+import type { Entry } from "@/lib/sim/compare";
+import { useRanking } from "@/lib/sim/ranking";
 import type { PublicCampaign } from "../../clasament/[code]/data";
 import { joinAsGuest, postAsGuest } from "./actions";
 

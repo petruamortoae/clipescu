@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Demo" };
 export default async function DemoPage() {
   await requireGroup();
   // An ended one stays in the list: its bonus or ranks may have stopped halfway.
-  const campaigns = rows(await createAdminClient().from("campaigns").select("id, title, status")
+  const campaigns = rows(await createAdminClient().from("campaigns").select("id, code, title, status")
     .in("status", ["live", "ended"]).order("status").order("code", { ascending: false }));
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8">
