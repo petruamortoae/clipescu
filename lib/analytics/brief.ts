@@ -1,5 +1,5 @@
-// P4.8 and P4.9: what Claude writes about an artist. Runs in the worker only, because
-// askJson uses the Claude login of that laptop.
+// P4.8 and P4.9: what the AI writes about an artist. Runs in the worker only, because
+// askJson needs the OpenAI key of that laptop.
 import { z } from "zod";
 import { askJson } from "@/lib/ai/llm";
 import type { ArtistAnalytics, Group } from "./aggregate";

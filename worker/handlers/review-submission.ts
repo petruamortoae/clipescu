@@ -123,7 +123,7 @@ async function review(submission: Submission) {
 }
 
 /**
- * The rules that need to know what is said. When OpenAI or Claude does not answer,
+ * The rules that need to know what is said. When OpenAI does not answer,
  * the rule stays undecided and a person looks at the clip, instead of a failed job.
  */
 async function checkSpeech(
@@ -175,7 +175,7 @@ async function checkSpeech(
   try {
     rows.push(...(await judge({ artist, track, caption: submission.caption, clip: words, source })));
   } catch (error) {
-    console.error("  no answer from Claude:", error);
+    console.error("  no answer from OpenAI:", error);
   }
   return rows;
 }

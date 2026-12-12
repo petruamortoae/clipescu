@@ -16,14 +16,15 @@ export const metadata: Metadata = { title: "Demo" };
 export default async function DemoPage() {
   await requireGroup();
   // An ended one stays in the list: its bonus or ranks may have stopped halfway.
+  // Oldest first: the seeded campaigns are the ones the simulator moves.
   const campaigns = rows(await createAdminClient().from("campaigns").select("id, code, title, status")
-    .in("status", ["live", "ended"]).order("status").order("code", { ascending: false }));
+    .in("status", ["live", "ended"]).order("status").order("created_at").order("id"));
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8">
       <PageHeader title="Regia demo-ului" description="De aici pornești cifrele live și o iei de la capăt." />
       {process.env.DEMO_MODE === "true" ? (
         <div className="grid gap-5 md:grid-cols-2">
-          <SimulatorCard />
+          <SimulatorCard campaigns={campaigns.filter(({ status }) => status === "live")} />
           <MidnightCard />
           <EndCampaignCard campaigns={campaigns} />
           <ResetCard />

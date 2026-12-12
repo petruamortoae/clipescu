@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DemoNote } from "@/app/(company)/companie/_components/block";
+import { LiveRefresh } from "@/app/(company)/companie/_components/live-refresh";
 import { StatusBadge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
@@ -31,6 +32,7 @@ export default async function GroupPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8">
+      <LiveRefresh />
       <PageHeader
         title="Tot grupul, dintr-o privire"
         description="Campaniile tuturor companiilor, una sub alta."

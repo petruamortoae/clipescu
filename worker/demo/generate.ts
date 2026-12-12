@@ -649,25 +649,27 @@ async function loadClippers() {
 
   await loadTrophies();
 
-  // The live simulator moves these: one clip of each leader in the first campaign, from the
+  // The live simulator moves these: one clip of each leader in every campaign, from the
   // moments that work for the artist, so the analytics keep their story while views grow.
   // Marked last, so a simulator that still runs cannot touch a half-loaded demo.
-  const [live] = PERSONAS;
-  const clips = await must(() =>
-    db
-      .from("submissions")
-      .select("id, clipper_id")
-      .in("moment_type", live.moments.slice(0, 2))
-      .not("clipper_id", "in", `(${(live.beginners ?? []).map(clipperId).join()})`)
-      .in("id", Array.from({ length: CLIPS }, (_, i) => i).filter((i) => i !== FAKE).map((i) => clipId(live, i)))
-      .order("id"),
-  );
+  const simulated: string[] = [];
+  for (const persona of PERSONAS) {
+    const clips = await must(() =>
+      db
+        .from("submissions")
+        .select("id, clipper_id")
+        .in("moment_type", persona.moments.slice(0, 2))
+        .not("clipper_id", "in", `(${(persona.beginners ?? []).map(clipperId).join()})`)
+        .in("id", Array.from({ length: CLIPS }, (_, i) => i).filter((i) => i !== FAKE).map((i) => clipId(persona, i)))
+        .order("id"),
+    );
+    simulated.push(...new Map(clips.toReversed().map((clip) => [clip.clipper_id, clip.id])).values());
+  }
   // A tick that was running at the reset can have announced old points and trophies.
   await write(() =>
     db.from("clipper_events").update({ seen: true }).in("clipper_id", CLIPPERS).eq("seen", false),
   );
-  const firstClips = new Map(clips.toReversed().map((clip) => [clip.clipper_id, clip.id]));
   await write(() =>
-    db.from("submissions").update({ is_simulated: true }).in("id", [...firstClips.values()]),
+    db.from("submissions").update({ is_simulated: true }).in("id", simulated),
   );
 }

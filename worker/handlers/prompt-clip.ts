@@ -12,7 +12,7 @@ export const clipPayload = z.object({ library_clip_id: z.uuid() });
 
 /**
  * P2.3: cuts the clip a clipper asked for and approves it. It runs live on stage,
- * so the video is fetched while Claude reads the transcript.
+ * so the video is fetched while the model reads the transcript.
  */
 export async function handlePromptClip(payload: Json): Promise<void> {
   const { library_clip_id: id } = clipPayload.parse(payload);
@@ -63,7 +63,7 @@ export async function handlePromptClip(payload: Json): Promise<void> {
   }
 
   const file = getSource(source);
-  // Awaited below, after Claude. Until then a failure must not stop the process.
+  // Awaited below, after the model. Until then a failure must not stop the process.
   file.catch(() => {});
 
   if (!cut) {

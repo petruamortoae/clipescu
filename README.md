@@ -78,26 +78,18 @@ Cuts the clips. It runs on Petru's laptop, not on Hostinger:
 npm run worker
 ```
 
-- Needs ffmpeg in PATH, `OPENAI_API_KEY` and the service role key in `.env.local`, and Claude Code signed in (`claude` once in a terminal).
+- Needs ffmpeg in PATH, `OPENAI_API_KEY` and the service role key in `.env.local`.
 - **Run only one.** It takes back every job left `running`, so a second worker would repeat the work of the first; it refuses to start. Restart it after a change in `worker/` or `lib/`. Stopping it at any moment is safe: the next start continues with the clips that are not finished.
 - It handles all five job types. `prompt_clip` and `review_submission` go first, because a clipper waits for them.
 - Sources are at most 50 MB (the file limit of the Supabase free plan), at least 15 seconds, with speech.
 - Finished clips are in the public bucket `clips`: `{campaign_id}/{clip_id}/clean.mp4`, `captioned.mp4`, `thumbnail.jpg`. The last four sources stay cached in the temp folder `clipescu-sources`.
 - New clips wait for approval with status `ready`. A `draft` campaign moves to `library_review`; a live one stays live.
 
-**Claude runs on the local subscription, not on an API key** (decided 12 December, replaces the API call described in PRD 02). `askJson` in `lib/ai/llm.ts` starts Claude Code in print mode, with the prompt on stdin, roughly:
+**All AI runs on the OpenAI API** (decided 12 December, replaces the Claude subscription, so people outside the team can start jobs). `askJson` in `lib/ai/llm.ts` calls `gpt-6.2-sol` with a strict JSON schema and checks the answer with zod again; speech to text is `whisper-1`.
 
-```powershell
-claude -p --output-format json --json-schema "SCHEMA" --model claude-sonnet-5-5 --tools "" --strict-mcp-config --no-session-persistence
-```
-
-- The validated answer is in `structured_output`. Still check it with zod.
-- Remove `ANTHROPIC_API_KEY` from the child process environment, otherwise it wins over the subscription. Do not use `--bare`, it ignores the login.
-- Start it from an empty folder, so it does not load this project's instructions.
-- It works only on the laptop that is signed in. Nothing on Hostinger may call Claude: queue a job.
-- Anthropic's terms ask for an API key when a product's own users trigger the calls (https://code.claude.com/docs/en/legal-and-compliance). Use the subscription for work the team starts itself, and settle this before opening AI jobs to the public.
-
-Speech to text is separate: the Claude subscription does not transcribe audio.
+- The key stays in `.env.local` on the laptop. Nothing on Hostinger calls OpenAI: queue a job.
+- `LLM_MODEL` may name another `gpt-` model. Any other name is ignored.
+- Measured: about 1 cent for a requested clip, 2 to 3 cents to pick the clips of a 5 minute video, under 1 cent for a review, plus $0.006 per minute of audio.
 
 ## 5. Deploy on Hostinger
 

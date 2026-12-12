@@ -12,6 +12,7 @@ import { Block, DemoNote } from "../../../_components/block";
 import { ResultsChart } from "../../../_components/charts";
 import { ClipLink } from "../../../_components/clip-drawer";
 import { ClipperLink } from "../../../_components/clipper-link";
+import { LiveRefresh } from "../../../_components/live-refresh";
 import { requireCampaign } from "../../../_lib/access";
 import { clipperNames } from "../../../_lib/names";
 
@@ -48,6 +49,7 @@ export default async function ScorePage({ params }: PageProps<"/companie/campani
   }
   return (
     <div className="flex flex-col gap-12">
+      <LiveRefresh campaignId={id} />
       <div className="flex flex-col gap-3">
         <DemoNote />
         <section aria-label="Pe scurt" className="grid grid-cols-2 gap-4 lg:grid-cols-5">

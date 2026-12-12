@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Progress } from "@/components/ui/progress";
 import { getCampaigns, type CampaignData } from "@/lib/analytics/aggregate";
 import { ron } from "@/lib/analytics/labels";
+import { LiveRefresh } from "./_components/live-refresh";
 import { companyScope, requireStaff } from "./_lib/access";
 
 export const metadata: Metadata = { title: "Campanii" };
@@ -36,6 +37,7 @@ export default async function CompanyPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8">
+      <LiveRefresh />
       <PageHeader
         title="Campanii"
         description="Urci filmarea o singură dată. Clipurile se taie singure."

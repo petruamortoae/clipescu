@@ -1,5 +1,5 @@
 // Job runner. One process, one job at a time, on the laptop with ffmpeg and the
-// Claude Code login: npm run worker
+// OpenAI key: npm run worker
 import { createServer } from "node:net";
 import { ZodError } from "zod";
 import { JobError } from "@/lib/ai/errors";

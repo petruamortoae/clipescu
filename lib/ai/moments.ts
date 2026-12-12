@@ -136,7 +136,7 @@ type VideoInput = {
   description?: string | null;
 };
 
-/** What Claude knows about the video: the campaign, and the sentences with their times. */
+/** What the model knows about the video: the campaign, and the sentences with their times. */
 function describeVideo(input: VideoInput, sentences: Sentence[]) {
   const lines = sentences.map(
     ({ start, end, text }, i) => `[${i + 1}] ${start.toFixed(1)}-${end.toFixed(1)} ${text}`,
@@ -153,7 +153,7 @@ function describeVideo(input: VideoInput, sentences: Sentence[]) {
   };
 }
 
-/** Claude's choice with exact times. Null when the range cannot become a clip. */
+/** The model's choice with exact times. Null when the range cannot become a clip. */
 function toMoment(
   { first_sentence, last_sentence, ...texts }: z.infer<typeof pickSchema>,
   sentences: Sentence[],
@@ -233,7 +233,7 @@ type FindInput = VideoInput & {
 
 /**
  * P2.3: the one moment that fits a clipper's request, or the reason why there is
- * none, in Romanian. One Claude call, because this runs live on stage.
+ * none, in Romanian. One AI call, because this runs live on stage.
  */
 export async function findMoment(
   input: FindInput,
@@ -266,7 +266,7 @@ export async function findMoment(
     { effort: "low", timeoutMs: 60_000 },
   );
 
-  // Claude does not know which clips are approved: told so, it refuses good requests.
+  // The model does not know which clips are approved: told so, it refuses good requests.
   // When the best cut is already one of them, other cuts of the same moment follow.
   const choices: z.infer<typeof pickSchema>[] = [];
   if (best) {

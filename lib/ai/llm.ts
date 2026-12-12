@@ -1,8 +1,4 @@
-import { mkdir } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { z } from "zod";
-import { run } from "@/lib/video/exec";
 import { JobError } from "./errors";
 
 type AskOptions = {
@@ -11,12 +7,18 @@ type AskOptions = {
   timeoutMs?: number;
 };
 
-type CliResult = { is_error?: boolean; result?: string; structured_output?: unknown };
+type ApiAnswer = {
+  status?: string;
+  incomplete_details?: { reason?: string } | null;
+  output?: { type: string; content?: { type: string; text?: string; refusal?: string }[] }[];
+  usage?: { input_tokens: number; output_tokens: number };
+};
+
+const MODEL = "gpt-6.2-sol";
 
 /**
- * Asks Claude for JSON that matches the zod schema. Runs on the Claude Code login
- * of this laptop, not on an API key (README, section 4), so it works only in the
- * worker. Retries once when the answer does not match the schema.
+ * Asks the OpenAI API for JSON that matches the zod schema. The key stays on the
+ * machine with the worker. Retries once when the answer does not match the schema.
  */
 export async function askJson<T>(
   system: string,
@@ -24,76 +26,72 @@ export async function askJson<T>(
   schema: z.ZodType<T>,
   options: AskOptions = {},
 ): Promise<T> {
-  const jsonSchema = JSON.stringify(z.toJSONSchema(schema, { target: "draft-7" }));
+  const jsonSchema = z.toJSONSchema(schema, { target: "draft-7" });
   let prompt = user;
   for (let attempt = 1; ; attempt++) {
-    const answer = schema.safeParse(await callClaude(system, prompt, jsonSchema, options));
+    const answer = schema.safeParse(await callApi(system, prompt, jsonSchema, options));
     if (answer.success) return answer.data;
     const problems = z.prettifyError(answer.error);
-    if (attempt === 2) throw new Error(`Claude returned invalid JSON twice: ${problems}`);
+    if (attempt === 2) throw new Error(`The model returned invalid JSON twice: ${problems}`);
     prompt = `${user}\n\nYour previous answer was rejected:\n${problems}\nAnswer again.`;
   }
 }
 
-async function callClaude(
+async function callApi(
   system: string,
   user: string,
-  jsonSchema: string,
+  jsonSchema: object,
   { effort = "low", timeoutMs = 120_000 }: AskOptions,
 ): Promise<unknown> {
-  // An empty folder, so no project instructions are loaded.
-  const cwd = path.join(os.tmpdir(), "clipescu-llm");
-  await mkdir(cwd, { recursive: true });
-
-  // An API key would win over the subscription login. The other names leak in when
-  // the worker itself is started from a Claude Code session.
-  const env = { ...process.env };
-  for (const name of Object.keys(env)) {
-    if (name === "CLAUDE_CODE_OAUTH_TOKEN") continue;
-    if (/^(ANTHROPIC_|CLAUDECODE$|CLAUDE_CODE_)/.test(name)) delete env[name];
-  }
-
-  const args = [
-    "-p",
-    "--output-format", "json",
-    "--json-schema", jsonSchema,
-    "--system-prompt", system,
-    "--model", process.env.LLM_MODEL || "claude-sonnet-5-5",
-    "--effort", effort,
-    "--tools", "",
-    "--strict-mcp-config",
-    "--setting-sources", "",
-    "--disable-slash-commands",
-    "--no-session-persistence",
-  ];
-  const { code, stdout, stderr } = await run("claude", args, {
-    cwd,
-    env,
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) throw new JobError("Lipsește OPENAI_API_KEY pe calculatorul cu workerul.");
+  // An old .env.local may still name a Claude model.
+  const chosen = process.env.LLM_MODEL;
+  const body = JSON.stringify({
+    model: chosen?.startsWith("gpt-") ? chosen : MODEL,
+    instructions: system,
     input: user,
-    timeoutMs,
-  }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") {
-      throw new JobError("Claude Code nu este instalat pe laptopul cu workerul.");
-    }
-    throw error;
+    reasoning: { effort },
+    text: { format: { type: "json_schema", name: "answer", strict: true, schema: jsonSchema } },
+    store: false,
   });
 
-  let result: CliResult | undefined;
-  try {
-    const parsed = JSON.parse(stdout) as CliResult | CliResult[];
-    result = Array.isArray(parsed) ? parsed.at(-1) : parsed;
-  } catch {
-    // Not JSON: the reason is in the raw output below.
+  for (let attempt = 1; ; attempt++) {
+    let status: number | undefined;
+    let reason: string;
+    try {
+      const response = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (response.ok) return read((await response.json()) as ApiAnswer);
+      status = response.status;
+      reason = (await response.text()).slice(0, 300);
+    } catch (error) {
+      if (error instanceof JobError || error instanceof Refused) throw error;
+      reason = error instanceof Error ? error.message : String(error);
+    }
+    if (status === 401) throw new JobError("Cheia OpenAI nu este validă.");
+    if (/insufficient_quota|billing/i.test(reason)) {
+      throw new JobError("Contul OpenAI nu mai are credit. Încarcă-l și încearcă din nou.");
+    }
+    const passing = status === undefined || status === 429 || status >= 500;
+    if (!passing || attempt === 3) throw new Error(`OpenAI failed (${status ?? "network"}): ${reason}`);
+    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt ** 2));
   }
-  if (result && !result.is_error && code === 0) return result.structured_output;
+}
 
-  const reason = (result?.result || stderr || stdout).trim().slice(0, 300);
-  if (/log ?in|authenticat|oauth/i.test(reason)) {
-    throw new JobError("Claude nu este conectat pe laptopul cu workerul. Rulează claude, apoi /login.");
+class Refused extends Error {}
+
+function read(answer: ApiAnswer): unknown {
+  const parts = answer.output?.flatMap((item) => (item.type === "message" ? (item.content ?? []) : [])) ?? [];
+  const refusal = parts.find((part) => part.type === "refusal")?.refusal;
+  if (refusal) throw new Refused(`The model refused: ${refusal.slice(0, 200)}`);
+  const text = parts.find((part) => part.type === "output_text")?.text;
+  if (!text || answer.status !== "completed") {
+    throw new Refused(`No answer (${answer.incomplete_details?.reason ?? answer.status ?? "empty"})`);
   }
-  if (/\blimit\b/i.test(reason)) {
-    console.error(`  ${reason}`);
-    throw new JobError("Abonamentul Claude a ajuns la limită. Încearcă mai târziu.");
-  }
-  throw new Error(`Claude failed (${code}): ${reason}`);
+  return JSON.parse(text);
 }
