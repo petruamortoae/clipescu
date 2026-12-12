@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import { JobError } from "@/lib/ai/errors";
 import type { Enums, Json, Tables } from "@/types/database";
 import { db, must, write } from "./db";
+import { handleAnalyzeComments } from "./handlers/analyze-comments";
 import { handleAutoClip } from "./handlers/auto-clip";
 import { clipPayload, handlePromptClip } from "./handlers/prompt-clip";
 import { handleReviewSubmission, sendToHuman } from "./handlers/review-submission";
@@ -17,6 +18,7 @@ const handlers: Partial<Record<Enums<"job_type_t">, (payload: Json) => Promise<v
   auto_clip: handleAutoClip,
   prompt_clip: handlePromptClip,
   review_submission: handleReviewSubmission,
+  analyze_comments: handleAnalyzeComments,
 };
 
 /** Takes the oldest queued job and marks it as running. */

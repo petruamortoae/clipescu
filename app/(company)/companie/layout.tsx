@@ -27,9 +27,15 @@ export default async function CompanyLayout({ children }: LayoutProps<"/companie
             >
               Verificare
             </Link>
+            <Link
+              href="/companie/analytics"
+              className="flex min-h-11 items-center text-sm text-muted transition-colors hover:text-text"
+            >
+              Analytics
+            </Link>
           </nav>
           <form action={signOut} className="flex min-w-0 items-center gap-3">
-            <span className="truncate text-sm text-muted">{profile.display_name}</span>
+            <span className="hidden truncate text-sm text-muted sm:inline">{profile.display_name}</span>
             <Button type="submit" variant="ghost" size="icon" aria-label="Ieși din cont">
               <LogOut aria-hidden />
             </Button>

@@ -22,6 +22,13 @@ export const requireStaff = cache(async () => {
   return { supabase, profile };
 });
 
+/** The company a page is limited to. Null for the group admin, who sees all of them. */
+export function companyScope(profile: { role: string; company_id: string | null }): string | null {
+  if (profile.role === "group_admin") return null;
+  if (!profile.company_id) throw new Error("Company user without a company");
+  return profile.company_id;
+}
+
 /**
  * One campaign of the caller's own company (any campaign for the group admin).
  * RLS is not enough here: live campaigns of other companies are public to read.

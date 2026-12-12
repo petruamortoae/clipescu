@@ -1,0 +1,373 @@
+// P4.4: everything the analytics pages show, from one load per artist or campaign.
+// The database returns the newest metrics per clip; the grouping runs on the server.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { campaignLift, earnings, isSuspicious } from "@/lib/score/results";
+import type { Database, Json } from "@/types/database";
+import { count, HOOKS, HOUR_BLOCKS, LENGTHS, MOMENTS, percent, PLATFORMS } from "./labels";
+
+type Client = SupabaseClient<Database>;
+
+/** Smaller groups show "Date insuficiente" (section 22.5). */
+export const MIN_GROUP = 5;
+
+/** Insights can come as 0.62 or as 62. */
+const fraction = (value: number | null | undefined) => {
+  if (value === null || value === undefined) return null;
+  return Number(value) > 1 ? Number(value) / 100 : Number(value);
+};
+
+function lengthBucket(seconds: number | null): string | null {
+  if (seconds === null) return null;
+  const whole = Math.round(Number(seconds));
+  return LENGTHS.find((bucket) => whole <= Number(bucket.split("-")[1])) ?? null;
+}
+
+function hourBlock(hour: number | null): string | null {
+  if (hour === null) return null;
+  if (hour >= 22 || hour < 2) return "22-02";
+  if (hour >= 18) return "18-22";
+  if (hour >= 12) return "12-18";
+  return hour >= 6 ? "06-12" : null;
+}
+
+/** Campaigns with their approved and posted clips, newest metrics included. */
+async function loadCampaigns(
+  supabase: Client,
+  filter: { id?: string; slug?: string; companyId?: string | null },
+) {
+  let query = supabase
+    .from("campaigns")
+    .select(
+      `id, company_id, code, title, artist_name, artist_slug, status, result_label, budget_ron,
+       rate_per_1k_ron, min_views_threshold, max_paid_views_per_clip,
+       campaign_results(day, value, is_baseline)`,
+    )
+    .order("created_at")
+    .order("code");
+  if (filter.id) query = query.eq("id", filter.id);
+  if (filter.slug) query = query.eq("artist_slug", filter.slug);
+  // Live campaigns are public to read, so RLS alone would mix the companies.
+  if (filter.companyId) query = query.eq("company_id", filter.companyId);
+  const { data: campaigns, error } = await query;
+  if (error) throw new Error(error.message);
+  if (campaigns.length === 0) return [];
+
+  const { data: rows, error: failure } = await supabase
+    .from("submissions")
+    .select(
+      `id, campaign_id, clipper_id, caption, platform, first_pass, moment_type, hook_type, length_s,
+       posted_hour, library_clips(title, thumbnail_path),
+       submission_metrics(views, likes, comments, shares, saves, avg_watch_s, completion_rate,
+         skip_rate, sends, profile_visits, follows, sound_clicks),
+       submission_audience(age, gender, cities, traffic), scores(total)`,
+    )
+    .in("campaign_id", campaigns.map(({ id }) => id))
+    .in("status", ["approved", "posted"])
+    .order("created_at")
+    .order("captured_at", { referencedTable: "submission_metrics", ascending: false })
+    .limit(2, { referencedTable: "submission_metrics" });
+  if (failure) throw new Error(failure.message);
+
+  return campaigns.map((campaign) => {
+    const own = rows
+      .filter((row) => row.campaign_id === campaign.id)
+      .map((row) => ({ row, suspicious: isSuspicious(row.submission_metrics) }));
+    const verifiedViews = own
+      .filter(({ suspicious }) => !suspicious)
+      .reduce((total, { row }) => total + (row.submission_metrics[0]?.views ?? 0), 0);
+    const lift = campaignLift(campaign.campaign_results);
+
+    const clips = own.map(({ row, suspicious }) => {
+      const last = row.submission_metrics[0];
+      const views = last?.views ?? 0;
+      return {
+        id: row.id,
+        clipperId: row.clipper_id,
+        title:
+          row.library_clips?.title ||
+          row.caption?.replace(/#\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 70) ||
+          "Clip fără titlu",
+        platform: row.platform as string,
+        moment: row.moment_type,
+        hook: row.hook_type,
+        seconds: row.length_s === null ? null : Number(row.length_s),
+        length: lengthBucket(row.length_s),
+        hours: hourBlock(row.posted_hour),
+        firstPass: row.first_pass,
+        views,
+        likes: last?.likes ?? 0,
+        comments: last?.comments ?? 0,
+        shares: last?.shares ?? 0,
+        saves: last?.saves ?? 0,
+        sends: last?.sends ?? 0,
+        follows: last?.follows ?? 0,
+        soundClicks: last?.sound_clicks ?? 0,
+        avgWatch: last && last.avg_watch_s !== null ? Number(last.avg_watch_s) : null,
+        completion: fraction(last?.completion_rate),
+        skip: fraction(last?.skip_rate),
+        audience: row.submission_audience,
+        score: row.scores && row.scores.total !== null ? Number(row.scores.total) : null,
+        suspicious,
+        earned: suspicious ? 0 : earnings(views, campaign),
+        estimated:
+          lift && !suspicious && verifiedViews
+            ? (Math.max(0, lift.value) * views) / verifiedViews
+            : 0,
+      };
+    });
+    const spend = Math.min(
+      Number(campaign.budget_ron),
+      clips.reduce((total, clip) => total + clip.earned, 0),
+    );
+    return { ...campaign, lift, clips, spend, verifiedViews };
+  });
+}
+
+export type CampaignData = Awaited<ReturnType<typeof loadCampaigns>>[number];
+export type ClipStats = CampaignData["clips"][number];
+
+export const getCampaigns = (supabase: Client, companyId: string | null) =>
+  loadCampaigns(supabase, { companyId });
+
+export async function getCampaignAnalytics(
+  supabase: Client,
+  id: string,
+): Promise<CampaignData | null> {
+  return (await loadCampaigns(supabase, { id }))[0] ?? null;
+}
+
+type Countable =
+  | "views" | "likes" | "comments" | "shares" | "saves" | "sends" | "follows" | "soundClicks"
+  | "estimated";
+const sum = (clips: ClipStats[], key: Countable) =>
+  clips.reduce((total, clip) => total + clip[key], 0);
+
+const isKnown = (value: number | null): value is number => value !== null;
+
+function mean(values: (number | null)[]): number | null {
+  const known = values.filter(isKnown);
+  return known.length ? known.reduce((total, value) => total + value, 0) / known.length : null;
+}
+
+function median(values: (number | null)[]): number | null {
+  const known = values.filter(isKnown).sort((a, b) => a - b);
+  if (known.length === 0) return null;
+  const middle = Math.floor(known.length / 2);
+  return known.length % 2 ? known[middle] : (known[middle - 1] + known[middle]) / 2;
+}
+
+const interactions = (clips: ClipStats[]) =>
+  sum(clips, "likes") + sum(clips, "comments") + sum(clips, "shares") + sum(clips, "saves");
+
+function ratesOf(clips: ClipStats[]) {
+  const views = sum(clips, "views");
+  const perView = (value: number) => (views ? value / views : null);
+  return {
+    completion: mean(clips.map((clip) => clip.completion)),
+    skip: mean(clips.map((clip) => clip.skip)),
+    shareRate: perView(sum(clips, "shares")),
+    sendRate: perView(sum(clips, "sends")),
+    engagement: perView(interactions(clips)),
+    followsPer1000: perView(sum(clips, "follows") * 1000),
+    /** Average per clip, so groups of different sizes compare. */
+    estimated: clips.length ? sum(clips, "estimated") / clips.length : null,
+  };
+}
+export type Rates = ReturnType<typeof ratesOf>;
+
+export type Group = {
+  key: string;
+  label: string;
+  clips: number;
+  /** Null when the group is too small to say anything. */
+  rates: Rates | null;
+};
+
+function groupBy(
+  clips: ClipStats[],
+  options: readonly (readonly [key: string, label: string])[],
+  keyOf: (clip: ClipStats) => string | null,
+): Group[] {
+  return options.map(([key, label]) => {
+    const own = clips.filter((clip) => keyOf(clip) === key);
+    return { key, label, clips: own.length, rates: own.length >= MIN_GROUP ? ratesOf(own) : null };
+  });
+}
+
+export type Share = { key: string; share: number };
+
+/** Average split over the clips, weighted by views. Biggest first, or in the given order. */
+function split(
+  clips: ClipStats[],
+  part: "age" | "gender" | "traffic" | "cities",
+  order?: string[],
+): Share[] {
+  const totals = new Map<string, number>();
+  let weight = 0;
+  for (const { audience, views } of clips) {
+    const value: Json | undefined = audience?.[part];
+    if (!value || typeof value !== "object") continue;
+    const entries: [string, number][] = Array.isArray(value)
+      ? (value as { name: string; share: number }[]).map(({ name, share }) => [name, share])
+      : Object.entries(value as Record<string, number>);
+    weight += views;
+    for (const [key, share] of entries) totals.set(key, (totals.get(key) ?? 0) + share * views);
+  }
+  const list = [...totals].map(([key, total]) => ({ key, share: weight ? total / weight : 0 }));
+  return list.sort((a, b) =>
+    order ? order.indexOf(a.key) - order.indexOf(b.key) : b.share - a.share,
+  );
+}
+
+/** The middle clip of a list, metric by metric. With one clip: that clip. */
+export function usualClip(clips: ClipStats[]) {
+  const perView = (key: Countable) =>
+    median(clips.map((clip) => (clip.views ? clip[key] / clip.views : null)));
+  return {
+    views: median(clips.map((clip) => clip.views)),
+    completion: median(clips.map((clip) => clip.completion)),
+    skip: median(clips.map((clip) => clip.skip)),
+    avgWatch: median(clips.map((clip) => clip.avgWatch)),
+    engagement: median(
+      clips.map((clip) => (clip.views ? interactions([clip]) / clip.views : null)),
+    ),
+    share: perView("shares"),
+    save: perView("saves"),
+    send: perView("sends"),
+    follow: perView("follows"),
+    sound: perView("soundClicks"),
+    estimated: median(clips.map((clip) => clip.estimated)),
+    score: median(clips.map((clip) => clip.score)),
+  };
+}
+export type Usual = ReturnType<typeof usualClip>;
+
+/** Why a clip is at the top or at the bottom: where it differs most from the usual clip. */
+function explain(clip: ClipStats, usual: Usual, good: boolean): string {
+  const own = usualClip([clip]);
+  const ahead = (key: "skip" | "completion" | "share") => {
+    const value = own[key];
+    const normal = usual[key];
+    if (value === null || !normal) return 0;
+    const better = (value / normal - 1) * (key === "skip" ? -1 : 1);
+    return good ? better : -better;
+  };
+  const skip = percent(own.skip ?? 0);
+  const completion = percent(own.completion ?? 0);
+  const share = percent(own.share ?? 0, 1);
+  const [best] = [
+    {
+      weight: ahead("skip"),
+      text: good
+        ? `Deschidere bună: doar ${skip} au plecat în 3 secunde.`
+        : `Deschidere slabă: ${skip} au plecat în 3 secunde.`,
+    },
+    {
+      weight: ahead("completion"),
+      text: good
+        ? `Ține atenția: oamenii văd în medie ${completion} din el.`
+        : `Pierde atenția: oamenii văd în medie doar ${completion} din el.`,
+    },
+    {
+      weight: ahead("share"),
+      text: good
+        ? `Se dă mai departe: ${share} îl distribuie.`
+        : `Nu se dă mai departe: doar ${share} îl distribuie.`,
+    },
+  ].sort((a, b) => b.weight - a.weight);
+  if (best.weight > 0.05) return best.text;
+  return good ? `A ajuns la ${count(clip.views)} de vizualizări.` : "Mai puține vizualizări decât restul.";
+}
+
+function summarize(slug: string, campaigns: CampaignData[]) {
+  const all = campaigns.flatMap((campaign) => campaign.clips);
+  // Views that look bought would teach the wrong lesson.
+  const clips = all.filter((clip) => !clip.suspicious);
+  const lifts = campaigns.flatMap(({ lift, campaign_results: days }) =>
+    lift ? [{ ...lift, days: days.filter((day) => !day.is_baseline).length }] : [],
+  );
+  const lift = lifts.reduce((total, { value }) => total + value, 0);
+  const expected = lifts.reduce((total, { baseline, days }) => total + baseline * days, 0);
+  const spend = campaigns.reduce((total, campaign) => total + campaign.spend, 0);
+
+  const usual = usualClip(clips);
+  const ranked = clips
+    .filter((clip) => clip.score !== null)
+    .sort((a, b) => b.score! - a.score!);
+  const row = (good: boolean) => (clip: ClipStats) => ({
+    id: clip.id,
+    title: clip.title,
+    platform: clip.platform,
+    views: clip.views,
+    score: clip.score!,
+    reason: explain(clip, usual, good),
+  });
+
+  return {
+    slug,
+    name: campaigns[0].artist_name,
+    companyId: campaigns[0].company_id,
+    resultLabel: campaigns[0].result_label,
+    campaigns: campaigns.map(({ id, title, code }) => ({ id, title, code })),
+    clips: clips.length,
+    suspicious: all.length - clips.length,
+    views: sum(clips, "views"),
+    spend,
+    lift: lifts.length ? { value: lift, percent: expected ? lift / expected : 0 } : null,
+    costPerResult: lift > 0 ? spend / lift : null,
+    rates: ratesOf(clips),
+    moments: groupBy(clips, Object.entries(MOMENTS), (clip) => clip.moment),
+    // Best opening first, groups without enough clips last.
+    hooks: groupBy(clips, Object.entries(HOOKS), (clip) => clip.hook).sort(
+      (a, b) => (a.rates?.skip ?? 9) - (b.rates?.skip ?? 9),
+    ),
+    lengths: groupBy(clips, LENGTHS.map((key) => [key, `${key} s`] as const), (clip) => clip.length),
+    platforms: groupBy(clips, Object.entries(PLATFORMS), (clip) => clip.platform),
+    hours: groupBy(clips, HOUR_BLOCKS.map((key) => [key, key] as const), (clip) => clip.hours),
+    /** Platform by hour block. */
+    schedule: Object.keys(PLATFORMS).map((platform) =>
+      groupBy(
+        clips.filter((clip) => clip.platform === platform),
+        HOUR_BLOCKS.map((key) => [key, key] as const),
+        (clip) => clip.hours,
+      ),
+    ),
+    audience: {
+      age: split(clips, "age", ["13-17", "18-24", "25-34", "35+"]),
+      gender: split(clips, "gender"),
+      cities: split(clips, "cities").slice(0, 5),
+      traffic: split(clips, "traffic"),
+    },
+    funnel: {
+      views: sum(clips, "views"),
+      interactions: interactions(clips),
+      soundClicks: sum(clips, "soundClicks"),
+      follows: sum(clips, "follows"),
+      results: lifts.length ? Math.max(0, lift) : null,
+    },
+    top: ranked.slice(0, 5).map(row(true)),
+    bottom: ranked.slice(5).slice(-5).reverse().map(row(false)),
+  };
+}
+export type ArtistAnalytics = ReturnType<typeof summarize>;
+
+/** One artist of a company. `null` as company only for callers that may see all of them. */
+export async function getArtistAnalytics(
+  supabase: Client,
+  slug: string,
+  companyId: string | null,
+): Promise<ArtistAnalytics | null> {
+  const campaigns = await loadCampaigns(supabase, { slug, companyId });
+  return campaigns.length ? summarize(slug, campaigns) : null;
+}
+
+/** All artists of a company that have clips or results, in the order of their first campaign. */
+export async function getArtists(
+  supabase: Client,
+  companyId: string | null,
+): Promise<ArtistAnalytics[]> {
+  const campaigns = await loadCampaigns(supabase, { companyId });
+  return [...new Set(campaigns.map(({ artist_slug }) => artist_slug))]
+    .map((slug) => summarize(slug, campaigns.filter(({ artist_slug }) => artist_slug === slug)))
+    .filter((artist) => artist.clips > 0 || artist.lift);
+}
