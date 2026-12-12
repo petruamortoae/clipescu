@@ -136,3 +136,8 @@ You are building my half of Clipescu during a 24-hour hackathon. Read 01-PRD-com
 - Motion: write `lib/motion/presets.ts` at hour 1 and apply the table from section 23.5. The achievement unlock overlay and the leaderboard rank animation are the two that the jury will see on the big screen, so do those first.
 
 If time runs out: keep achievement unlock, points count-up and leaderboard movement. Drop page transitions and hover effects.
+
+## v1.4 additions for your half (see section 24 of the shared PRD)
+
+- A4.4d Extend `lib/sim/personas.ts` and `supabase/seed-analytics.ts` as in section 24.6: 8 cities per artist, a pool of 60 fictional commenter handles per artist with a steep distribution, `author_handle` and `comment_likes` on every comment sample.
+- This is part of the analytics data generator and has the same deadline: merged at the hour 11 slot.

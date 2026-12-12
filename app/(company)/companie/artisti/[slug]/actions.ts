@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { companyScope, requireStaff } from "../../_lib/access";
 
 const RUNNING = ["queued", "running"] as const;
@@ -27,4 +28,63 @@ export async function regenerateBrief(input: string): Promise<{ error: string | 
   if (open?.length) return { error: null };
   const { error } = await supabase.from("jobs").insert({ type: "analyze_comments", payload });
   return error ? failed : { error: null };
+}
+
+const inviteSchema = z.object({
+  slug: z.string().min(1).max(80),
+  platform: z.enum(["tiktok", "instagram", "youtube"]),
+  handle: z.string().min(1).max(100),
+  campaignId: z.uuid(),
+});
+
+/** P4.14: records that a fan was invited. Nothing is sent. */
+export async function inviteFan(
+  input: z.infer<typeof inviteSchema>,
+): Promise<{ error: string | null }> {
+  const { slug, platform, handle, campaignId } = inviteSchema.parse(input);
+  const failed = { error: "Nu am putut salva invitația. Încearcă din nou." };
+  const { supabase, profile } = await requireStaff();
+
+  // Live campaigns are public to read, so the company is checked here.
+  let campaigns = supabase
+    .from("campaigns")
+    .select("id")
+    .eq("id", campaignId)
+    .eq("artist_slug", slug)
+    .eq("status", "live");
+  const company = companyScope(profile);
+  if (company) campaigns = campaigns.eq("company_id", company);
+  // RLS: a company reads only the comments under its own clips.
+  const [campaign, comment] = await Promise.all([
+    campaigns.maybeSingle(),
+    supabase
+      .from("comment_samples")
+      .select("id, submissions!inner(campaigns!inner(artist_slug))")
+      .eq("submissions.campaigns.artist_slug", slug)
+      .eq("platform", platform)
+      .eq("author_handle", handle)
+      .limit(1),
+  ]);
+  if (campaign.error || comment.error) return failed;
+  if (!campaign.data) return { error: "Campania nu mai e activă." };
+  if (comment.data.length === 0) return failed;
+
+  const { error } = await createAdminClient().from("fan_invites").insert({
+    artist_slug: slug,
+    platform,
+    handle,
+    campaign_id: campaignId,
+    invited_by: profile.id,
+  });
+  if (!error) return { error: null };
+  if (error.code !== "23505") return failed;
+  // Already invited: a second click or a colleague, or another company of the same artist.
+  const { data: own } = await supabase
+    .from("fan_invites")
+    .select("id")
+    .eq("artist_slug", slug)
+    .eq("platform", platform)
+    .eq("handle", handle)
+    .maybeSingle();
+  return { error: own ? null : "Altă companie a invitat deja fanul pentru acest artist." };
 }

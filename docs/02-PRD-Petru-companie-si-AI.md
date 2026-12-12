@@ -147,3 +147,12 @@ You are building my half of Clipescu during a 24-hour hackathon. Read 01-PRD-com
 - Motion: use the presets from `lib/motion/presets.ts` on verdict changes, job progress, tables and charts. Do not write your own timings.
 
 If time runs out: keep the applicants list read-only with achievements visible, and drop the accept and reject buttons last.
+
+## v1.4 additions for your half (see section 24 of the shared PRD)
+
+- P4.12 New migration file with the schema from section 24.3.
+- P4.13 `getArtistCities` and the block "Harta publicului", placed right after block 6 "Cine se uita" on the artist page. Use the fallback (ranked list with bars) if the map takes more than 30 minutes.
+- P4.14 `getTopFans`, the block "Top fani din comentarii" and the invite action, placed after block 9 "Ce spun oamenii".
+- P4.15 Compare page: add the row with the top three cities per artist.
+
+Order inside P4: these come after blocks 1, 2, 3, 6 and 10 and the compare page are working. Cut order: map first (keep the list), then the invite dialog (keep the table).

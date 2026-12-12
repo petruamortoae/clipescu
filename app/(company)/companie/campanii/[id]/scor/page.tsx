@@ -11,6 +11,7 @@ import { count, percent, PLATFORMS, resultLabel, ron } from "@/lib/analytics/lab
 import { Block, DemoNote } from "../../../_components/block";
 import { ResultsChart } from "../../../_components/charts";
 import { ClipLink } from "../../../_components/clip-drawer";
+import { ClipperLink } from "../../../_components/clipper-drawer";
 import { requireCampaign } from "../../../_lib/access";
 import { clipperNames } from "../../../_lib/names";
 
@@ -106,7 +107,9 @@ export default async function ScorePage({ params }: PageProps<"/companie/campani
                   <ClipLink id={clip.id} title={clip.title} />
                   <span className="text-muted">{PLATFORMS[clip.platform]}</span>
                 </TableCell>
-                <TableCell className="whitespace-nowrap">{names.get(clip.clipperId) ?? "Clipper"}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  <ClipperLink id={clip.clipperId} name={names.get(clip.clipperId) ?? "Clipper"} />
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{count(clip.views)}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {lift && !clip.suspicious ? count(clip.estimated) : "–"}
@@ -166,7 +169,9 @@ function Clippers({ clips, names }: { clips: ClipStats[]; names: Map<string, str
             <TableCell className="text-right text-lg font-bold">
               {row.score === null ? "–" : count(row.score)}
             </TableCell>
-            <TableCell className="font-medium whitespace-nowrap">{names.get(row.id) ?? "Clipper"}</TableCell>
+            <TableCell className="whitespace-nowrap">
+              <ClipperLink id={row.id} name={names.get(row.id) ?? "Clipper"} />
+            </TableCell>
             <TableCell className="text-right">{row.clips}</TableCell>
             <TableCell className="text-right">{count(row.views)}</TableCell>
             <TableCell className="text-right">

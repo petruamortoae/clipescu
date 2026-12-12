@@ -333,7 +333,9 @@ export type Database = {
       }
       comment_samples: {
         Row: {
+          author_handle: string | null
           body: string
+          comment_likes: number
           created_at: string | null
           id: string
           mentions_artist: boolean | null
@@ -344,7 +346,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          author_handle?: string | null
           body: string
+          comment_likes?: number
           created_at?: string | null
           id?: string
           mentions_artist?: boolean | null
@@ -354,7 +358,9 @@ export type Database = {
           submission_id: string
         }
         Update: {
+          author_handle?: string | null
           body?: string
+          comment_likes?: number
           created_at?: string | null
           id?: string
           mentions_artist?: boolean | null
@@ -400,6 +406,52 @@ export type Database = {
           type?: Database["public"]["Enums"]["company_type_t"]
         }
         Relationships: []
+      }
+      fan_invites: {
+        Row: {
+          artist_slug: string
+          campaign_id: string | null
+          created_at: string | null
+          handle: string
+          id: string
+          invited_by: string | null
+          platform: Database["public"]["Enums"]["platform_t"]
+        }
+        ComputedFields: never
+        Insert: {
+          artist_slug: string
+          campaign_id?: string | null
+          created_at?: string | null
+          handle: string
+          id?: string
+          invited_by?: string | null
+          platform: Database["public"]["Enums"]["platform_t"]
+        }
+        Update: {
+          artist_slug?: string
+          campaign_id?: string | null
+          created_at?: string | null
+          handle?: string
+          id?: string
+          invited_by?: string | null
+          platform?: Database["public"]["Enums"]["platform_t"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fan_invites_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fan_invites_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       jobs: {
         Row: {

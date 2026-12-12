@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  getArtistAnalytics, type ArtistAnalytics, type Group, type Rates, type Share,
+  getArtistAnalytics, getTopFans, type ArtistAnalytics, type Group, type Rates, type Share,
 } from "@/lib/analytics/aggregate";
 import { parseInsights } from "@/lib/analytics/insights";
 import {
@@ -17,16 +17,21 @@ import { Block, DemoNote } from "../../_components/block";
 import { LengthChart } from "../../_components/charts";
 import { ClipLink } from "../../_components/clip-drawer";
 import { companyScope, requireStaff } from "../../_lib/access";
+import { CityList } from "./city-list";
+import { FansTable } from "./fans-table";
 import { RegenerateButton } from "./regenerate-button";
 
 export const metadata: Metadata = { title: "Artist" };
 
-// The ten blocks of shared PRD section 22.4 B, in that order.
+// The ten blocks of shared PRD section 22.4 B, in that order, with the two of section 24.
 export default async function ArtistPage({ params }: PageProps<"/companie/artisti/[slug]">) {
   const { slug } = await params;
   const { supabase, profile } = await requireStaff();
-  const [artist, insight, jobs] = await Promise.all([
-    getArtistAnalytics(supabase, slug, companyScope(profile)),
+  const company = companyScope(profile);
+  const [artist, fans, invites, insight, jobs] = await Promise.all([
+    getArtistAnalytics(supabase, slug, company),
+    getTopFans(supabase, slug, company),
+    supabase.from("fan_invites").select("platform, handle").eq("artist_slug", slug),
     supabase.from("artist_insights").select("summary").eq("artist_slug", slug).maybeSingle(),
     supabase
       .from("jobs")
@@ -106,6 +111,17 @@ export default async function ArtistPage({ params }: PageProps<"/companie/artist
         </div>
       </Block>
 
+      <Block
+        title="Harta publicului"
+        hint="Unde îi găsești: pentru concerte, bilete și reclame. Estimare din statisticile de audiență ale clipurilor."
+      >
+        {artist.cities.length ? (
+          <CityList artist={artist.name} cities={artist.cities} />
+        ) : (
+          <p className="text-muted">{NOT_ENOUGH}</p>
+        )}
+      </Block>
+
       <Block title="De la vizualizare la rezultat" hint={`Câți fac următorul pas. Pentru ${result} este o estimare.`}>
         <Funnel funnel={artist.funnel} result={result} />
       </Block>
@@ -134,6 +150,22 @@ export default async function ArtistPage({ params }: PageProps<"/companie/artist
           </ul>
         ) : (
           <p className="text-muted">Temele apar odată cu brief-ul.</p>
+        )}
+      </Block>
+
+      <Block
+        title="Top fani din comentarii"
+        hint="Fanii care comentează cel mai des sunt cei mai buni candidați de clipperi."
+      >
+        {fans.length ? (
+          <FansTable
+            slug={slug}
+            fans={fans}
+            invited={(invites.data ?? []).map(({ platform, handle }) => `${platform} ${handle}`)}
+            campaigns={artist.campaigns.filter(({ status }) => status === "live")}
+          />
+        ) : (
+          <p className="text-muted">{NOT_ENOUGH}. Apar aici cei cu cel puțin 3 comentarii.</p>
         )}
       </Block>
 

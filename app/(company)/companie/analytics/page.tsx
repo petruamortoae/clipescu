@@ -97,6 +97,20 @@ export default async function ComparePage() {
                   </TableRow>
                 );
               })}
+              <TableRow>
+                <TableCell className="align-top text-muted">Orașele cu cei mai mulți fani</TableCell>
+                {artists.map((artist) => (
+                  <TableCell key={artist.slug} className="text-right align-top font-medium">
+                    {artist.cities.length === 0
+                      ? "–"
+                      : artist.cities.slice(0, 3).map(({ city, share }) => (
+                          <span key={city} className="block whitespace-nowrap tabular-nums">
+                            {city} <span className="text-muted">{percent(share)}</span>
+                          </span>
+                        ))}
+                  </TableCell>
+                ))}
+              </TableRow>
             </TableBody>
           </Table>
           <ul className="grid gap-5 md:grid-cols-3">

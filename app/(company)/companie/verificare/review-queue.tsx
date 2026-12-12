@@ -3,7 +3,7 @@
 import { Check, CircleHelp, ShieldCheck, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,7 +11,8 @@ import { toast } from "@/components/ui/toast";
 import { VideoCard } from "@/components/ui/video-card";
 import { listItem, verdictApproved, verdictRejected } from "@/lib/motion/presets";
 import { RULE_LABELS, type VerdictRow } from "@/lib/review/rules";
-import { createClient } from "@/lib/supabase/client";
+import { ClipperLink } from "../_components/clipper-drawer";
+import { useLiveRefresh } from "../_lib/use-live-refresh";
 import { resolveSubmission, type Decision } from "./actions";
 import type { QueueItem } from "./data";
 import { RejectDialog } from "./reject-dialog";
@@ -32,24 +33,7 @@ export function ReviewQueue({ queue }: { queue: QueueItem[] }) {
   // Decided clips leave the queue, but stay on screen with their result.
   const [decided, setDecided] = useState<{ item: QueueItem; result: Result }[]>([]);
 
-  useEffect(() => {
-    const supabase = createClient();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => router.refresh(), 300);
-    };
-    const channel = supabase
-      .channel("review-queue")
-      .on("postgres_changes", { event: "*", schema: "public", table: "submissions" }, soon)
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") soon();
-      });
-    return () => {
-      clearTimeout(timer);
-      void supabase.removeChannel(channel);
-    };
-  }, [router]);
+  useLiveRefresh("submissions");
 
   const waiting = queue.filter((item) => !decided.some((other) => other.item.id === item.id));
   const items = [...waiting.map((item) => ({ item, result: null })), ...decided].sort((a, b) =>
@@ -140,7 +124,10 @@ function ReviewCard({ item, result, onDecided }: ReviewCardProps) {
       />
       <div className="flex min-w-0 flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold">{item.campaign}</h3>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <h3 className="text-lg font-semibold">{item.campaign}</h3>
+            <ClipperLink id={item.clipperId} name={item.clipper} />
+          </div>
           {result ? (
             <ResultBadge result={result} />
           ) : (

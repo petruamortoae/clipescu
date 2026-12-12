@@ -49,9 +49,9 @@ export const percent = (value: number, decimals = 0) => `${count(value * 100, de
 export const ron = (value: number, decimals = 0) => `${count(value, decimals)} lei`;
 /** "+38%" */
 export const signed = (value: number) => `${value > 0 ? "+" : ""}${percent(value)}`;
-/** "1 clip", "12 clipuri", "40 de clipuri" */
-export const clipCount = (value: number) => {
-  if (value === 1) return "1 clip";
+/** "12 clipuri", "40 de clipuri" */
+export const countOf = (value: number, plural: string) => {
   const rest = value % 100;
-  return `${count(value)} ${value === 0 || (rest > 0 && rest < 20) ? "clipuri" : "de clipuri"}`;
+  return `${count(value)} ${value === 0 || (rest > 0 && rest < 20) ? plural : `de ${plural}`}`;
 };
+export const clipCount = (value: number) => (value === 1 ? "1 clip" : countOf(value, "clipuri"));
