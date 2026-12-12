@@ -10,7 +10,7 @@ import { signOut } from "@/lib/supabase/sign-out";
 import { platforms } from "../campanii/[id]/workflow";
 import { dashboardData } from "./data";
 import { clipInsights, type Insight } from "./insights";
-import { LiveTotals, MissionProgress } from "./live";
+import { ClaimMission, LiveTotals, MissionProgress, StreakFlame } from "./live";
 
 export const metadata = { title: "Panoul meu" };
 
@@ -59,7 +59,7 @@ function ClipComparison({ insight, failed }: { insight?: Insight; failed: boolea
 }
 
 export default async function ClipperDashboardPage() {
-  const { viewer, totals, missions, achievements, clips, events } = await dashboardData();
+  const { viewer, totals, missions, achievements, clips, events, streak, bonuses } = await dashboardData();
   const insights = await clipInsights(clips).catch(() => null);
   const unlocked = achievements.filter((item) => item.unlocked);
   return (
@@ -73,7 +73,8 @@ export default async function ClipperDashboardPage() {
             <Button type="submit" variant="ghost" size="icon" aria-label="Ieși din cont"><LogOut aria-hidden /></Button>
           </form>
         </>} />
-      <LiveTotals id={viewer.id} totals={totals} achievements={achievements} />
+      <LiveTotals id={viewer.id} totals={totals} achievements={achievements} bonuses={bonuses} />
+      <StreakFlame streak={streak} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-bold">Misiuni</h2>
         <div className="flex items-center gap-2">
@@ -93,6 +94,7 @@ export default async function ClipperDashboardPage() {
                 <h3 className="text-lg font-semibold">{mission.title}</h3>
                 <p className="text-sm text-muted">{mission.description}</p>
                 <MissionProgress mission={mission} index={index} />
+                <ClaimMission mission={mission} />
               </Card>
             </li>
           ))}

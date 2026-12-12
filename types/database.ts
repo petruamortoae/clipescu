@@ -463,6 +463,45 @@ export type Database = {
         }
         Relationships: []
       }
+      daily_settlements: {
+        Row: {
+          base_points: number
+          bonus_points: number
+          clipper_id: string
+          created_at: string | null
+          day: string
+          multiplier: number
+          streak_length: number
+        }
+        ComputedFields: never
+        Insert: {
+          base_points: number
+          bonus_points: number
+          clipper_id: string
+          created_at?: string | null
+          day: string
+          multiplier: number
+          streak_length: number
+        }
+        Update: {
+          base_points?: number
+          bonus_points?: number
+          clipper_id?: string
+          created_at?: string | null
+          day?: string
+          multiplier?: number
+          streak_length?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "daily_settlements_clipper_id_fkey"
+            columns: ["clipper_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fan_invites: {
         Row: {
           artist_slug: string
@@ -710,6 +749,7 @@ export type Database = {
           campaign_id: string | null
           clipper_id: string
           created_at: string | null
+          day: string | null
           id: string
           kind: string
           points: number
@@ -720,6 +760,7 @@ export type Database = {
           campaign_id?: string | null
           clipper_id: string
           created_at?: string | null
+          day?: string | null
           id?: string
           kind: string
           points: number
@@ -729,6 +770,7 @@ export type Database = {
           campaign_id?: string | null
           clipper_id?: string
           created_at?: string | null
+          day?: string | null
           id?: string
           kind?: string
           points?: number
@@ -770,6 +812,8 @@ export type Database = {
           is_guest: boolean
           og_number: number | null
           role: Database["public"]["Enums"]["role_t"]
+          streak_days: number
+          streak_last_day: string | null
         }
         ComputedFields: never
         Insert: {
@@ -783,6 +827,8 @@ export type Database = {
           is_guest?: boolean
           og_number?: number | null
           role?: Database["public"]["Enums"]["role_t"]
+          streak_days?: number
+          streak_last_day?: string | null
         }
         Update: {
           avatar_url?: string | null
@@ -795,6 +841,8 @@ export type Database = {
           is_guest?: boolean
           og_number?: number | null
           role?: Database["public"]["Enums"]["role_t"]
+          streak_days?: number
+          streak_last_day?: string | null
         }
         Relationships: [
           {
@@ -1093,6 +1141,7 @@ export type Database = {
           storage_path: string | null
           verdict: Json | null
           verdict_reason: string | null
+          view_points_awarded: number
         }
         ComputedFields: never
         Insert: {
@@ -1116,6 +1165,7 @@ export type Database = {
           storage_path?: string | null
           verdict?: Json | null
           verdict_reason?: string | null
+          view_points_awarded?: number
         }
         Update: {
           appealed?: boolean
@@ -1138,6 +1188,7 @@ export type Database = {
           storage_path?: string | null
           verdict?: Json | null
           verdict_reason?: string | null
+          view_points_awarded?: number
         }
         Relationships: [
           {
@@ -1168,10 +1219,33 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_settlements: {
+        Args: { p_rows: Json; p_seen?: boolean }
+        Returns: number
+      }
       auth_company_id: { Args: Record<PropertyKey, never>; Returns: string }
       auth_role: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["role_t"]
+      }
+      award_view_points: {
+        Args: { p_due: number[]; p_submissions: string[] }
+        Returns: undefined
+      }
+      day_points: {
+        Args: { p_clippers?: string[]; p_days?: string[] }
+        Returns: {
+          campaign_id: string
+          clipper_id: string
+          day: string
+          kind: string
+          last_at: string
+          points: number
+        }[]
+      }
+      save_clipper_stats: {
+        Args: { p_levels: Json; p_rows: Json }
+        Returns: undefined
       }
     }
     Enums: {

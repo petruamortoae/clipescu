@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { median } from "@/lib/points/rules";
 import { rewardTitle } from "../recompense/title";
 import { campaignDay, queuedJobs, verdictChecks } from "./[id]/workflow-server";
 
@@ -94,7 +95,7 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
   const [library, standings, membership, submissions, requests] = await Promise.all([
     db.from("library_clips").select("id, title, hook_text, thumbnail_path, path_captioned, path_clean, origin, requested_by")
       .eq("campaign_id", id).eq("status", "approved").order("created_at", { ascending: false }),
-    db.from("clipper_stats").select("clipper_id, display_name, level, verified_views, points")
+    db.from("clipper_stats").select("clipper_id, display_name, level, verified_views, points, approved_clips, superfan_score")
       .eq("campaign_id", id).order("points", { ascending: false }).order("verified_views", { ascending: false }).order("clipper_id"),
     clipper && db.from("campaign_members").select("status")
       .eq("campaign_id", id).eq("clipper_id", clipper.id).maybeSingle(),
@@ -131,8 +132,14 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
   const dayEnd = Date.parse(end);
   const nextCheck = [...prompts.values(), ...reviews.values()].filter((ms) => ms > 0);
 
+  // Same rule as the bonus at the end of the campaign (shared PRD, section 27.4).
+  const scored = standings.data.filter((row) => row.approved_clips > 0);
+  const own_score = scored.find((row) => row.clipper_id === clipper?.id)?.superfan_score;
+  const middle = median(scored.map((row) => row.superfan_score));
+
   return {
     clipperId: clipper?.id ?? null,
+    aboveMedian: own_score !== undefined && middle !== null && own_score > middle,
     promptCount: own.filter((row) => {
       const time = Date.parse(row.created_at ?? "");
       return time >= dayStart && time < dayEnd;

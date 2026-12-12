@@ -1,9 +1,10 @@
 import "server-only";
 
 import { notFound, redirect } from "next/navigation";
+import { z } from "zod";
 import { lastTierDate } from "@/lib/achievements/tiers";
 import { rows } from "@/lib/points/activity";
-import { levelProgress } from "@/lib/points/rules";
+import { dayNumber, dayString, levelProgress, streakMultiplier, streaks } from "@/lib/points/rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { homeForRole } from "@/lib/supabase/roles";
 import { createClient } from "@/lib/supabase/server";
@@ -42,40 +43,83 @@ async function achievementsFor(db: Client, id: string) {
 }
 
 const labels: Record<string, string> = {
-  views: "Vizualizări verificate", first_pass: "Clip aprobat din prima", own_angle: "Unghiul tău",
-  campaign_clip: "Pragul campaniei atins", violation: "Regulă încălcată", impact_bonus: "Impact peste mediană",
-  streak_3: "Serie de 3 zile", streak_7: "Serie de 7 zile",
+  views: "Vizualizări verificate", first_pass: "Clip aprobat din prima",
+  campaign_clip: "Pragul campaniei atins", violation: "Regulă încălcată",
+  streak_bonus: "Bonus de serie", impact_bonus: "Bonus de impact la finalul campaniei",
 };
+
+const FEED = 12;
+const bonusPayload = z.object({
+  source: z.string(), points: z.number(), streak: z.number().optional(), mission: z.string().optional(),
+});
+
+/** What plays into the XP bar: rewards written since the last visit, oldest first. */
+function bonusLabel(payload: z.infer<typeof bonusPayload>) {
+  if (payload.source === "streak_bonus") return "Bonus de serie, ziua " + payload.streak;
+  if (payload.source === "mission") return "Misiune · " + (payload.mission ?? "îndeplinită");
+  return labels[payload.source] ?? "Puncte acordate";
+}
 
 export async function dashboardData() {
   const { db, viewer } = await requireClipper();
   const id = viewer.id;
-  const [totals, achievements, campaigns, members, missions, progress, clips, events] = await Promise.all([
+  const today = dayString(new Date());
+  const [totals, achievements, campaigns, members, missions, progress, clips, events, views, claims, settlements, unseen] = await Promise.all([
     totalsFor(db, id), achievementsFor(db, id),
     db.from("campaigns").select("id, title, status"),
     db.from("campaign_members").select("campaign_id").eq("clipper_id", id).eq("status", "accepted"),
     db.from("missions").select("id, code, title, description, campaign_id, target, reward_points").order("id"),
     db.from("mission_progress").select("mission_id, progress, completed_at").eq("clipper_id", id),
-    db.from("submissions").select("id, campaign_id, caption, status, platform, created_at")
+    db.from("submissions").select("id, campaign_id, caption, status, platform, created_at, posted_at")
       .eq("clipper_id", id).order("created_at", { ascending: false }),
-    db.from("point_events").select("id, campaign_id, kind, created_at, points")
-      .eq("clipper_id", id).neq("points", 0).order("created_at", { ascending: false }).limit(12),
+    db.from("point_events").select("id, campaign_id, kind, created_at, points, day")
+      .eq("clipper_id", id).neq("points", 0).neq("kind", "views").order("created_at", { ascending: false }).limit(FEED),
+    // Every reading adds a row. The feed shows one line per day and campaign, for the own id only.
+    createAdminClient().rpc("day_points", { p_clippers: [id] }).eq("kind", "views").limit(FEED),
+    db.from("point_events").select("kind, campaign_id").eq("clipper_id", id).like("kind", "mission:%"),
+    db.from("daily_settlements").select("day, streak_length").eq("clipper_id", id)
+      .order("day", { ascending: false }).limit(30),
+    db.from("clipper_events").select("id, payload").eq("clipper_id", id).eq("kind", "points").eq("seen", false)
+      .order("created_at").limit(10),
   ]);
   const titles = new Map(rows(campaigns).map((row) => [row.id, row]));
   const joined = new Set(rows(members).map((row) => row.campaign_id));
   const completed = new Map(rows(progress).map((row) => [row.mission_id, row]));
   const definitions = rows(missions);
+  const claimed = new Set(rows(claims).map((event) => event.campaign_id + event.kind));
+  const serie = new Map(rows(settlements).map((row) => [row.day, row.streak_length]));
+  const posted = rows(clips).flatMap((clip) =>
+    clip.status === "posted" && clip.posted_at ? [dayNumber(clip.posted_at)] : []);
+  const days = streaks(posted).current;
+  const feed = [
+    ...rows(events),
+    ...rows(views).map((row) => ({
+      id: "views:" + row.day + row.campaign_id, campaign_id: row.campaign_id as string | null, kind: "views",
+      created_at: row.last_at as string | null, points: row.points, day: row.day as string | null,
+    })),
+  ].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "")).slice(0, FEED);
   return {
+    streak: { days, postedToday: posted.includes(dayNumber(new Date())), settled: serie.has(today),
+      multiplier: streakMultiplier(days), next: streakMultiplier(days + 1) },
+    bonuses: rows(unseen).flatMap((event) => {
+      const payload = bonusPayload.safeParse(event.payload);
+      return payload.success
+        ? [{ id: event.id, points: payload.data.points, label: bonusLabel(payload.data) }] : [];
+    }),
     viewer, totals, achievements,
-    missions: definitions.filter((m) => !m.campaign_id ||
-      (joined.has(m.campaign_id) && titles.get(m.campaign_id)?.status === "live")).map((m) => ({
+    // A finished mission can still be claimed after its campaign ended.
+    missions: definitions.map((m) => ({ ...m, claimed: claimed.has(m.campaign_id + "mission:" + m.code) })).filter((m) =>
+      !m.campaign_id || (joined.has(m.campaign_id) && (titles.get(m.campaign_id)?.status === "live" ||
+        (!m.claimed && !!completed.get(m.id)?.completed_at)))).map((m) => ({
       ...m, campaign: m.campaign_id ? titles.get(m.campaign_id)?.title : null,
       progress: completed.get(m.id)?.progress ?? 0, complete: !!completed.get(m.id)?.completed_at,
     })),
     clips: rows(clips).map((clip) => ({ ...clip, campaign: titles.get(clip.campaign_id)?.title })),
-    events: rows(events).map((event) => {
+    events: feed.map((event) => {
       const mission = definitions.find((m) => m.campaign_id === event.campaign_id && "mission:" + m.code === event.kind);
-      return { ...event, label: mission ? "Misiune · " + mission.title : labels[event.kind] ?? "Puncte acordate",
+      return { ...event, label: mission ? "Misiune · " + mission.title :
+        event.kind === "streak_bonus" && event.day && serie.has(event.day)
+          ? "Bonus de serie, ziua " + serie.get(event.day) : labels[event.kind] ?? "Puncte acordate",
         campaign: event.campaign_id ? titles.get(event.campaign_id)?.title : null };
     }),
   };

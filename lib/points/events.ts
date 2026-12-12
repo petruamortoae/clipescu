@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Tables, TablesInsert } from "@/types/database";
-import { rows, type Admin } from "./activity";
-import type { computePoints } from "./rules";
+import { dayString, type computePoints } from "./rules";
 
 // The frozen schema has an id primary key but no unique constraint on event kinds.
 // Retries and concurrent workers must choose the same primary key.
@@ -12,19 +11,9 @@ export function eventId(key: string) {
 }
 
 type Kinds = ReturnType<typeof computePoints>["kinds"];
-export async function writeClipEvents(db: Admin, clipperId: string, campaignId: string,
-  clips: { id: string; kinds: Kinds }[]) {
-  const previous = rows(await db.from("point_events").select("id, kind, submission_id, points, created_at")
-    .eq("clipper_id", clipperId).eq("campaign_id", campaignId));
-  const { total, changes } = clipEventPlan(clipperId, campaignId, clips, previous);
-  if (changes.length) {
-    const { error } = await db.from("point_events").upsert(changes);
-    if (error) throw error;
-  }
-  return total;
-}
+type SavedEvent = Pick<Tables<"point_events">, "id" | "kind" | "submission_id" | "points" | "created_at" | "day">;
 
-type SavedEvent = Pick<Tables<"point_events">, "id" | "kind" | "submission_id" | "points" | "created_at">;
+/** One-time awards and penalties. View points are added by award_view_points in the database. */
 export function clipEventPlan(clipperId: string, campaignId: string,
   clips: { id: string; kinds: Kinds }[], previous: SavedEvent[]) {
   const existing = new Map(previous.map((row) => [row.submission_id + ":" + row.kind, row]));
@@ -36,13 +25,18 @@ export function clipEventPlan(clipperId: string, campaignId: string,
       const saved = existing.get(key);
       if ((saved?.points ?? 0) === points) continue;
       // One-time awards keep their original value, even if a campaign's terms change.
-      if (saved && (kind === "campaign_clip" || kind === "first_pass" || kind === "own_angle")) continue;
+      if (saved && kind !== "violation") continue;
       total += points - (saved?.points ?? 0);
+      const now = new Date();
       changes.push({
         id: saved?.id ?? eventId(key), campaign_id: campaignId, clipper_id: clipperId,
-        submission_id: clip.id, kind, points, created_at: saved?.created_at ?? new Date().toISOString(),
+        submission_id: clip.id, kind, points, created_at: saved?.created_at ?? now.toISOString(),
+        day: saved?.day ?? dayString(now),
       });
     }
   }
   return { changes, total };
 }
+
+export const missionEventId = (clipperId: string, missionId: string) =>
+  eventId(clipperId + ":mission:" + missionId);

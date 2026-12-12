@@ -2,7 +2,11 @@ import { CirclePause } from "lucide-react";
 import type { Metadata } from "next";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { rows } from "@/lib/points/activity";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireGroup } from "../_lib/access";
+import { EndCampaignCard } from "./end-campaign-card";
+import { MidnightCard } from "./midnight-card";
 import { ResetCard } from "./reset-card";
 import { SimulatorCard } from "./simulator-card";
 
@@ -11,12 +15,17 @@ export const metadata: Metadata = { title: "Demo" };
 // P5.3
 export default async function DemoPage() {
   await requireGroup();
+  // An ended one stays in the list: its bonus or ranks may have stopped halfway.
+  const campaigns = rows(await createAdminClient().from("campaigns").select("id, title, status")
+    .in("status", ["live", "ended"]).order("status").order("code", { ascending: false }));
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8">
       <PageHeader title="Regia demo-ului" description="De aici pornești cifrele live și o iei de la capăt." />
       {process.env.DEMO_MODE === "true" ? (
         <div className="grid gap-5 md:grid-cols-2">
           <SimulatorCard />
+          <MidnightCard />
+          <EndCampaignCard campaigns={campaigns} />
           <ResetCard />
         </div>
       ) : (

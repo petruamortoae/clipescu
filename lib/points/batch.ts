@@ -1,17 +1,41 @@
-import type { TablesInsert } from "@/types/database";
-import { prepareMissions } from "../missions/update";
-import { buildActivity, rankIn, rows, type Admin } from "./activity";
+import type { Tables } from "@/types/database";
+import { missionProgress } from "../missions/update";
+import { buildActivity, rankIn, rows, type Activity, type Admin } from "./activity";
 import { clipEventPlan } from "./events";
-import { levelProgress, median } from "./rules";
-import { recomputeStats } from "./stats";
+import { computePoints, levels, viewPointsDue } from "./rules";
 
 type Pair = { campaign_id: string; clipper_id: string };
 const key = (row: Pair) => row.campaign_id + ":" + row.clipper_id;
 
+type Terms = Pick<Tables<"campaigns">,
+  "id" | "min_views_threshold" | "max_paid_views_per_clip" | "rate_per_1k_ron" | "campaign_points">;
+
+function summarize({ name, records, streak }: Activity, campaign: Terms) {
+  const clips = records.filter((row) => row.campaignId === campaign.id);
+  const scores = clips.flatMap((clip) => clip.approved && clip.score !== null ? [clip.score] : []);
+  const details = clips.map((clip) => ({
+    id: clip.id, awarded: clip.awarded,
+    ...computePoints({
+      status: clip.status, firstPass: clip.firstPass, violation: clip.violation,
+      views: clip.verified, flagged: clip.flagged, threshold: campaign.min_views_threshold,
+      cap: campaign.max_paid_views_per_clip, rate: campaign.rate_per_1k_ron, campaignPoints: campaign.campaign_points,
+    }),
+  }));
+  const stats = {
+    campaign_id: campaign.id, display_name: name,
+    verified_views: details.reduce((sum, item) => sum + item.verified, 0),
+    approved_clips: clips.filter((clip) => clip.approved).length, streak_days: streak.current,
+    earnings_ron: Number(details.reduce((sum, item) => sum + item.earnings, 0).toFixed(2)),
+    superfan_score: scores.length ? Number((scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2)) : 0,
+  };
+  return { details, stats };
+}
+
+// The view points are counted in the database, one row per reading. The running total is on the clip.
 async function readEvents(db: Admin, ids: string[], campaigns: string[]) {
   const page = (offset: number) => db.from("point_events")
-    .select("id, kind, campaign_id, clipper_id, submission_id, points, created_at")
-    .in("clipper_id", ids).in("campaign_id", campaigns).order("id").range(offset, offset + 499);
+    .select("id, kind, campaign_id, clipper_id, submission_id, points, created_at, day")
+    .neq("kind", "views").in("clipper_id", ids).in("campaign_id", campaigns).order("id").range(offset, offset + 499);
   const events = rows(await page(0));
   while (events.length && events.length % 500 === 0) {
     const next = rows(await page(events.length));
@@ -29,25 +53,22 @@ export async function recomputeBatch(db: Admin, changed: Pair[]) {
   const pairs = new Map(changed.map((row) => [key(row), row]));
   const ids = [...new Set(changed.map((row) => row.clipper_id))];
   const campaigns = [...new Set(changed.map((row) => row.campaign_id))];
-  const [profiles, terms, clips, totals, existing, missions, progress, events] = await Promise.all([
+  const [profiles, terms, clips, existing, missions, progress, events] = await Promise.all([
     db.from("profiles").select("id, display_name").in("id", ids).eq("role", "clipper"),
     db.from("campaigns").select("id, artist_slug, min_views_threshold, max_paid_views_per_clip, rate_per_1k_ron, campaign_points"),
     db.from("submissions")
-      .select("id, clipper_id, campaign_id, library_clip_id, status, first_pass, verdict, created_at, posted_at, library_clips(origin, requested_by, campaign_id), scores(total), submission_metrics(views, likes, comments, shares)")
+      .select("id, clipper_id, campaign_id, library_clip_id, status, first_pass, verdict, created_at, posted_at, view_points_awarded, library_clips(origin, requested_by, campaign_id), scores(total), submission_metrics(views, likes, comments, shares)")
       .in("clipper_id", ids).in("status", ["posted", "approved", "rejected"])
       .order("captured_at", { ascending: false, nullsFirst: false, referencedTable: "submission_metrics" })
       .order("id", { referencedTable: "submission_metrics" }).limit(2, { referencedTable: "submission_metrics" }),
-    db.from("scores").select("total, submissions!inner(campaign_id)").in("submissions.campaign_id", campaigns),
-    db.from("clipper_stats").select("clipper_id, campaign_id, points, verified_views, level, streak_days"),
-    db.from("missions").select("id, campaign_id, code, target, reward_points").in("campaign_id", campaigns),
+    db.from("clipper_stats").select("clipper_id, campaign_id, display_name, points, verified_views, approved_clips, earnings_ron, superfan_score, level, streak_days"),
+    db.from("missions").select("id, campaign_id, code, target").in("campaign_id", campaigns),
     db.from("mission_progress").select("clipper_id, mission_id, progress, completed_at").in("clipper_id", ids),
     readEvents(db, ids, campaigns),
   ]);
 
   const byCampaign = new Map(rows(terms).map((c) => [c.id, c]));
   const artists = new Map(rows(terms).map((c) => [c.id, c.artist_slug]));
-  const medians = new Map(campaigns.map((id) => [id, median(rows(totals).flatMap((r) =>
-    r.submissions?.campaign_id === id && r.total != null ? [r.total] : []))]));
   const activity = new Map(rows(profiles).map((profile) => {
     const mine = rows(clips).filter((s) => s.clipper_id === profile.id);
     const owned = new Map<string, string>();
@@ -63,68 +84,42 @@ export async function recomputeBatch(db: Admin, changed: Pair[]) {
     return [profile.id, buildActivity(profile.display_name, mine, metrics, scores, artists, owned)];
   }));
 
-  const earned = new Set(events.map((e) => e.id));
-  const pending = await Promise.all(Array.from(pairs.values(), async ({ clipper_id, campaign_id }) => {
+  const pending = Array.from(pairs.values(), ({ clipper_id, campaign_id }) => {
     const snapshot = activity.get(clipper_id);
     const campaign = byCampaign.get(campaign_id);
     if (!snapshot || !campaign) throw new Error("Missing participant or campaign");
-    const { details, stats } = await recomputeStats(clipper_id, campaign_id, {
-      campaign, activity: snapshot, median: medians.get(campaign_id) ?? null,
-    });
+    const { details, stats } = summarize(snapshot, campaign);
     const previous = events.filter((e) => e.clipper_id === clipper_id && e.campaign_id === campaign_id);
     const plan = clipEventPlan(clipper_id, campaign_id, details, previous);
-    const mission = prepareMissions(clipper_id, campaign_id,
-      snapshot.records.filter((s) => s.approved && s.campaignId === campaign_id),
-      rows(missions).filter((m) => m.campaign_id === campaign_id),
-      rows(progress).filter((m) => m.clipper_id === clipper_id), earned);
-    return { stats: { ...stats, clipper_id, points: plan.total }, changes: plan.changes, mission };
-  }));
+    // A clip that is flagged or no longer posted keeps its points and earns no new ones.
+    const readings = details.filter((clip) => viewPointsDue(clip.viewPoints * 100, clip.awarded) > 0);
+    // Only for the rank of the missions. The saved total is counted in the database.
+    const views = details.reduce((sum, clip) => sum + Math.max(clip.awarded, clip.viewPoints), 0);
+    return { stats: { ...stats, clipper_id, points: plan.total + views }, changes: plan.changes, readings };
+  });
 
-  // Resolve top-ten missions against the same provisional standings for all players.
   const untouched = rows(existing).filter((s) => !pairs.has(key(s)));
-  const standings = [...untouched, ...pending.map(({ stats, mission }) => ({
-    ...stats, points: stats.points + mission.bonus,
-  }))];
-  const rewards: TablesInsert<"point_events">[] = [];
-  const updates: TablesInsert<"mission_progress">[] = [];
-  for (const { stats, mission } of pending) {
-    const { campaign_id, clipper_id } = stats;
-    const rank = rankIn(standings.filter((s) => s.campaign_id === campaign_id), clipper_id);
-    const result = mission.finish(rank);
-    updates.push(...result.changed);
-    for (const reward of result.awards) {
-      if (!reward.id || earned.has(reward.id)) continue;
-      earned.add(reward.id);
-      stats.points += reward.points;
-      rewards.push(reward);
-    }
-  }
+  const standings = [...untouched, ...pending.map(({ stats }) => stats)];
+  const updates = pending.flatMap(({ stats: { campaign_id, clipper_id } }) => missionProgress(clipper_id,
+    activity.get(clipper_id)!.records.filter((s) => s.approved && s.campaignId === campaign_id),
+    rankIn(standings.filter((s) => s.campaign_id === campaign_id), clipper_id),
+    rows(missions).filter((m) => m.campaign_id === campaign_id),
+    rows(progress).filter((m) => m.clipper_id === clipper_id)));
 
   const changes = pending.flatMap((p) => p.changes);
+  const readings = pending.flatMap((p) => p.readings);
   const writes = await Promise.all([
+    readings.length ? db.rpc("award_view_points", {
+      p_submissions: readings.map((clip) => clip.id), p_due: readings.map((clip) => clip.viewPoints),
+    }) : null,
     changes.length ? db.from("point_events").upsert(changes) : null,
     updates.length ? db.from("mission_progress").upsert(updates) : null,
-    rewards.length ? db.from("point_events").upsert(rewards, { ignoreDuplicates: true }) : null,
   ]);
   for (const write of writes) if (write?.error) throw write.error;
-  const all = [...untouched, ...pending.map((p) => p.stats)];
-  const levels = new Map(ids.map((id) => [id, levelProgress(all.reduce((sum, s) =>
-    s.clipper_id === id ? sum + s.points : sum, 0)).level]));
-  const updated_at = new Date().toISOString();
-  const saved = await db.from("clipper_stats").upsert(pending.map(({ stats }) => ({
-    ...stats, updated_at, level: levels.get(stats.clipper_id),
-  })));
-  if (saved.error) throw saved.error;
-
-  await Promise.all(ids.map(async (id) => {
-    const snapshot = activity.get(id)!;
-    const level = levels.get(id)!;
-    const streak_days = snapshot.streak.current;
-    const stale = untouched.filter((s) => s.clipper_id === id && (s.level !== level || s.streak_days !== streak_days));
-    if (stale.length) {
-      const { error } = await db.from("clipper_stats").update({ level, streak_days })
-        .eq("clipper_id", id).in("campaign_id", stale.map((s) => s.campaign_id));
-      if (error) throw error;
-    }
-  }));
+  // The total and the level come from the saved events, also those written since the read above.
+  const { error } = await db.rpc("save_clipper_stats", {
+    p_rows: pending.map(({ stats }) => ({ ...stats, streak_days: activity.get(stats.clipper_id)!.streak.current })),
+    p_levels: [...levels],
+  });
+  if (error) throw error;
 }

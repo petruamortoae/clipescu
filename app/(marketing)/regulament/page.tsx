@@ -28,15 +28,14 @@ const checklist = [
 ];
 
 const scoring = [
-  ["Vizualizări verificate", "+1", "La fiecare 100 de vizualizări, până la 5.000 de puncte pe clip."],
-  ["Aprobat din prima", "+50", "Clipul trece fără o respingere anterioară."],
-  ["Idee proprie", "+100", "Clipul aprobat provine dintr-o secvență cerută de tine printr-o descriere."],
+  ["Vizualizări verificate", "+1", "La fiecare 100 de vizualizări ale unui clip publicat. Punctele se adaugă cât timp clipul strânge vizualizări, fără plafon."],
+  ["Aprobat din prima", "+50", "La aprobare, dacă clipul trece fără o respingere anterioară."],
   ["Clip valid", "Variabil", "Primești o singură dată punctele afișate pe cardul campaniei când clipul aprobat atinge pragul de vizualizări verificate."],
-  ["Impact", "×1,25", "Scorul clipului depășește mediana campaniei."],
-  ["3 zile la rând", "×1,2", "Ai clipuri aprobate în cel puțin 3 zile consecutive."],
-  ["7 zile la rând", "×1,5", "Din ziua a șaptea se aplică acest multiplicator în locul celui de la 3 zile."],
+  ["3 zile la rând", "×1,2", "Ai publicat câte un clip aprobat în fiecare zi. Bonusul se dă la miezul nopții, pentru punctele din ziua încheiată, începând cu a treia zi."],
+  ["7 zile la rând", "×1,5", "Din ziua a șaptea se aplică acest multiplicator în locul celui de la 3 zile, cât timp seria continuă."],
+  ["Impact", "+25%", "La finalul campaniei, dacă scorul tău superfan din campanie depășește mediana ei."],
   ["Încălcare", "−100", "Clipul este respins pentru schimbarea sensului sau conținut interzis. Penalizarea se aplică o dată pe clip."],
-  ["Misiuni", "Variabil", "Primești punctajul afișat la misiune când îi îndeplinești obiectivul."],
+  ["Misiuni", "Variabil", "Primești punctajul afișat când revendici misiunea îndeplinită."],
 ];
 
 const section = "scroll-mt-8 space-y-4 border-t border-border pt-8 leading-relaxed text-text/85";
@@ -130,8 +129,11 @@ export default function RulesPage() {
                 ))}
               </TableBody>
             </Table>
-            <p>Bonusul de impact se aplică punctelor de bază ale clipului. Apoi se aplică multiplicatorul pentru zile consecutive.
-              Penalizările și punctele din misiuni se calculează separat.</p>
+            <p>Bonusul de serie se calculează din punctele zilei pentru vizualizări și pentru clipuri aprobate din prima.
+              O zi fără un clip publicat oprește seria. Zilele se schimbă la miezul nopții, ora României.</p>
+            <p>Bonusul de impact se calculează o singură dată, din punctele campaniei pentru vizualizări, pentru clipuri
+              aprobate din prima și pentru clipuri valide. Clasamentul final ține cont de el.</p>
+            <p>Vizualizările marcate pentru verificare antifraudă nu aduc puncte cât timp marcajul este activ.</p>
           </section>
 
           <section id="niveluri" className={section}>

@@ -3,6 +3,8 @@
 import { createServer } from "node:net";
 import { ZodError } from "zod";
 import { JobError } from "@/lib/ai/errors";
+import { dayString } from "@/lib/points/rules";
+import { settlePast } from "@/lib/points/settle";
 import type { Enums, Json, Tables } from "@/types/database";
 import { db, must, write } from "./db";
 import { handleAnalyzeComments } from "./handlers/analyze-comments";
@@ -144,6 +146,23 @@ function onlyOne(): Promise<void> {
   });
 }
 
+let settledOn = "";
+let settleAfter = 0;
+/** At 00:00 in Bucharest, and once after a start. The loop comes back every 2 seconds. */
+async function settleAtMidnight(): Promise<void> {
+  const today = dayString(new Date());
+  if (today === settledOn || Date.now() < settleAfter) return;
+  try {
+    const { days, settled, bonuses } = await settlePast();
+    settledOn = today;
+    if (days.length) console.log(`Settled up to ${days.at(-1)}: ${settled} new rows, ${bonuses.length} streak bonuses`);
+  } catch (error) {
+    // The jobs go on. A second try is safe, settled days are skipped.
+    settleAfter = Date.now() + 60_000;
+    console.error("Day not settled, trying again in a minute:", error);
+  }
+}
+
 async function main() {
   await onlyOne();
   let stopping = false;
@@ -160,6 +179,7 @@ async function main() {
     try {
       if (recover) await takeBackInterrupted();
       recover = false;
+      await settleAtMidnight();
       const job = await claim();
       if (job) {
         await runJob(job);

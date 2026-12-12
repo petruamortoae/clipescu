@@ -3,6 +3,10 @@
 // until supabase/seed-analytics.ts (Alex) exists. Its submissions have ids that start with
 // "da7a", so they can be removed completely. Used by ../demo-data.ts and by /grup/demo.
 import { recomputeBatch } from "@/lib/points/batch";
+import { eventId, missionEventId } from "@/lib/points/events";
+import { computePoints, dayString } from "@/lib/points/rules";
+import { settleDays } from "@/lib/points/settle";
+import { isSuspicious } from "@/lib/score/results";
 import { computeScoresForCampaign } from "@/lib/score";
 import type { Enums } from "@/types/database";
 import { db, must, write } from "../db";
@@ -192,6 +196,17 @@ const clipperId = (index: number) =>
 const CLIPPERS = Array.from({ length: 12 }, (_, i) => clipperId(i));
 const CAMPAIGNS = PERSONAS.map(({ campaign }) => campaign);
 
+const DAY = 24 * 3600_000;
+/**
+ * Section 27.6: before today one clipper has a streak of 2 days and one of 6. Both posted
+ * today, so closing the day shows the 1.2 and the 1.5 multiplier. The values are the days,
+ * counted back from today, on which they posted.
+ */
+const STREAKS: Record<string, number[]> = {
+  [clipperId(0)]: [0, 1, 2, 3, 4, 5, 6],
+  [clipperId(2)]: [0, 1, 2, 4, 5, 6, 7, 8],
+};
+
 const NEGATIVE = ["prea scurt, vreau tot interviul", "nu înțeleg ce e așa amuzant"];
 const NEUTRAL = [
   "piesa e ok, clipul e mai bun", "când vii la Cluj?", "pune versurile în descriere",
@@ -278,6 +293,26 @@ export async function cleanDemo(): Promise<void> {
   // Results first: a reset that stops halfway then still counts as our own data.
   await write(() => db.from("campaign_results").delete().in("campaign_id", CAMPAIGNS));
   await cleanRehearsal();
+  // An ended campaign opens again. The demo clippers lose the whole row below.
+  await write(() =>
+    db.from("clipper_stats").update({ final_rank: null }).in("campaign_id", CAMPAIGNS),
+  );
+  await write(() =>
+    db.from("campaigns").update({ status: "live" }).in("id", CAMPAIGNS).eq("status", "ended"),
+  );
+  await write(() =>
+    db.from("point_events").delete().eq("kind", "impact_bonus").in("campaign_id", CAMPAIGNS),
+  );
+  // In all campaigns, as the settled days: otherwise a day could be paid twice.
+  await write(() =>
+    db.from("point_events").delete().eq("kind", "streak_bonus").in("clipper_id", CLIPPERS),
+  );
+  for (const table of ["daily_settlements", "clipper_events"] as const) {
+    await write(() => db.from(table).delete().in("clipper_id", CLIPPERS));
+  }
+  await write(() =>
+    db.from("profiles").update({ streak_days: 0, streak_last_day: null }).in("id", CLIPPERS),
+  );
   for (const table of ["campaign_members", "clipper_stats", "point_events"] as const) {
     await write(() =>
       db.from(table).delete().in("campaign_id", CAMPAIGNS).in("clipper_id", CLIPPERS),
@@ -369,6 +404,7 @@ async function loadCampaign(persona: Persona) {
         status: "posted" as const,
         verdict_reason: "Clipul respectă toate regulile. Îl poți posta.",
         first_pass: random() < FIRST_PASS[places.clipper[i]],
+        view_points_awarded: 0,
         moment_type: persona.moments[places.moment[i]],
         hook_type: persona.hooks[places.hook[i]],
         length_s: seconds,
@@ -414,6 +450,42 @@ async function loadCampaign(persona: Persona) {
     [submission.clipper_id, other.clipper_id] = [other.clipper_id, submission.clipper_id];
   }
 
+  // The two streaks. Every clip goes before the hour it is now, so a day back is a calendar
+  // day back. Own random numbers, so the rest of the demo stays the same.
+  const clock = new Date(now).toLocaleTimeString("en-GB", { timeZone: "Europe/Bucharest" });
+  const [hours, minutes] = clock.split(":").map(Number);
+  const sinceMidnight = (hours * 60 + minutes) * 60_000;
+  const jitter = randomFrom(Number(persona.code) * 1000 + 7);
+  for (const [id, days] of Object.entries(STREAKS)) {
+    clips.filter(({ submission }) => submission.clipper_id === id).forEach(({ submission }, i) => {
+      const back = days[i % days.length] * DAY + jitter() * Math.min(sinceMidnight, 8 * 3600_000);
+      submission.posted_at = submission.created_at = new Date(now - back).toISOString();
+    });
+  }
+
+  // Points as if each clip had its reading on the day it was posted.
+  const campaign = await must(() =>
+    db
+      .from("campaigns")
+      .select("artist_slug, company_id, min_views_threshold, max_paid_views_per_clip, rate_per_1k_ron, campaign_points")
+      .eq("id", persona.campaign)
+      .single(),
+  );
+  const points = clips.flatMap(({ submission, metrics }) => {
+    const { kinds, viewPoints } = computePoints({
+      status: submission.status, views: metrics.views, firstPass: submission.first_pass,
+      flagged: isSuspicious([metrics]), threshold: campaign.min_views_threshold,
+      cap: campaign.max_paid_views_per_clip, rate: campaign.rate_per_1k_ron,
+      campaignPoints: campaign.campaign_points,
+    });
+    submission.view_points_awarded = viewPoints;
+    return Object.entries({ views: viewPoints, ...kinds }).filter(([, value]) => value).map(([kind, value]) => ({
+      id: eventId(`${submission.id}:${kind}`), clipper_id: submission.clipper_id,
+      campaign_id: persona.campaign, submission_id: submission.id, kind, points: value,
+      created_at: submission.posted_at, day: dayString(submission.posted_at),
+    }));
+  });
+
   const results = Array.from({ length: 24 }, (_, i) => {
     const campaignDay = i - 14;
     const growth = campaignDay < 0 ? 0 : persona.lift * (0.4 + (1.2 * (campaignDay + 0.5)) / 10);
@@ -457,19 +529,13 @@ async function loadCampaign(persona: Persona) {
   });
 
   await write(() => db.from("submissions").insert(clips.map(({ submission }) => submission)));
+  await write(() => db.from("point_events").insert(points));
   await write(() => db.from("submission_metrics").insert(clips.map(({ metrics }) => metrics)));
   await write(() => db.from("submission_audience").insert(clips.map(({ audience }) => audience)));
   await write(() => db.from("campaign_results").insert(results));
   await write(() => db.from("comment_samples").insert(comments));
   await computeScoresForCampaign(persona.campaign);
 
-  const campaign = await must(() =>
-    db
-      .from("campaigns")
-      .select("artist_slug, company_id")
-      .eq("id", persona.campaign)
-      .single(),
-  );
   // The numbers are the same every time, so a brief from an earlier run still fits.
   const { artist_slug, company_id } = campaign;
   const [brief] = await must(() =>
@@ -480,6 +546,33 @@ async function loadCampaign(persona: Persona) {
       db.from("jobs").insert({ type: "analyze_comments", payload: { artist_slug, company_id } }),
     );
   }
+}
+
+/**
+ * The finished missions are already claimed. Left to claim on stage: the top ten mission of
+ * the first clipper, and everything of the clippers who just started.
+ */
+async function claimMissions() {
+  const [done, missions] = await Promise.all([
+    must(() =>
+      db.from("mission_progress").select("clipper_id, mission_id, completed_at")
+        .in("clipper_id", CLIPPERS).not("completed_at", "is", null),
+    ),
+    must(() => db.from("missions").select("id, campaign_id, code, reward_points").in("campaign_id", CAMPAIGNS)),
+  ]);
+  const beginners = (PERSONAS[0].beginners ?? []).map(clipperId);
+  const claims = done.flatMap(({ clipper_id, mission_id }) => {
+    const mission = missions.find(({ id }) => id === mission_id);
+    if (!mission || !clipper_id || !mission_id || beginners.includes(clipper_id)) return [];
+    if (clipper_id === clipperId(0) && mission.code === "top_ten") return [];
+    const at = new Date(Date.now() - DAY);
+    return [{
+      id: missionEventId(clipper_id, mission_id), clipper_id, campaign_id: mission.campaign_id,
+      kind: `mission:${mission.code}`, points: mission.reward_points,
+      created_at: at.toISOString(), day: dayString(at),
+    }];
+  });
+  await write(() => db.from("point_events").insert(claims));
 }
 
 /** Memberships and applications, then points, missions and levels as after a review. */
@@ -504,6 +597,11 @@ async function loadClippers() {
   }));
   await write(() => db.from("campaign_members").upsert([...members, ...applicants]));
   await recomputeBatch(db, members);
+  await claimMissions();
+  const now = new Date();
+  await settleDays(Array.from({ length: 10 }, (_, i) => dayString(now, i - 10)), { clippers: CLIPPERS, seen: true });
+  // Everybody: the reset also took bonuses from other clippers and from other campaigns.
+  await recomputeBatch(db, await must(() => db.from("clipper_stats").select("clipper_id, campaign_id")));
 
   // The live simulator moves these: one clip of each leader in the first campaign.
   // Marked last, so a simulator that still runs cannot touch a half-loaded demo.

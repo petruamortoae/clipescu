@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, TrendingUp } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { createClient } from "@/lib/supabase/server";
 import { CampaignCard } from "../campaign-card";
@@ -26,6 +26,12 @@ export default async function CampaignPage({ params }: PageProps<"/campanii/[id]
       <PageHeader title={campaign.title} description={campaign.description} className="wrap-anywhere" />
       <CampaignCard campaign={campaign} header />
       <Membership campaign={campaign} viewer={viewer} status={details.status} />
+      {details.aboveMedian && (
+        <p className="flex items-center gap-3 rounded-card border border-primary/40 bg-primary/10 px-5 py-4 font-medium">
+          <TrendingUp aria-hidden className="shrink-0 text-primary" />
+          Ești peste media campaniei. La final primești +25% la puncte.
+        </p>
+      )}
       <CampaignTabs campaign={campaign} details={details} />
     </main>
   );

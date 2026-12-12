@@ -71,7 +71,7 @@ async function advance(db: Admin) {
   const inserted = rows(metrics);
   if (!inserted.length) return 0;
   const ids = new Set(inserted.map((s) => s.submission_id));
-  // The best clip sets the scale and the median sets the bonus, so every clip and every
+  // The best clip sets the scale of the scores, so every clip and every
   // clipper of these campaigns is counted again. Otherwise the board mixes two scales.
   const moved = clips.filter((clip) => ids.has(clip.id));
   const campaigns = [...new Set(moved.map((clip) => clip.campaign_id))];
@@ -88,3 +88,4 @@ export function runTick(db: Admin) {
   running ??= advance(db).finally(() => { running = undefined; });
   return running;
 }
+

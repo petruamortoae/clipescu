@@ -43,6 +43,25 @@ export const pointsChip: Variants = {
   show: { opacity: [0, 1, 1, 0], y: -36, scale: 1, transition: { duration: 0.4, ease: EASE } },
 };
 
+/** Points that fly from their tile into the XP bar. `custom` is the way to go, in pixels. */
+export const pointsFlight: Variants = {
+  hidden: { opacity: 0, x: 0, y: 0, scale: 0.6 },
+  show: ({ x, y, index }: { x: number; y: number; index: number }) => ({
+    opacity: [0, 1, 1, 0],
+    x: [0, x * 0.45, x],
+    y: [0, y * 0.5 - 28, y],
+    scale: [0.6, 1.1, 0.5],
+    transition: { duration: 0.4, delay: index * 0.04, ease: EASE },
+  }),
+};
+/** The line that says what the points are for. Stays BONUS_MS, then the next one comes. */
+export const BONUS_MS = 2500;
+export const bonusLine: Variants = {
+  hidden: { opacity: 0, y: 8 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE } },
+  exit: { opacity: 0, transition: { duration: 0.15 } },
+};
+
 /** Old level name flips out, the new one flips in. Use with AnimatePresence mode="wait". */
 export const levelUp: Variants = {
   hidden: { opacity: 0, rotateX: 90 },
