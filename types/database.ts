@@ -597,6 +597,7 @@ export type Database = {
           pick_reason: string | null
           prompt: string | null
           requested_by: string | null
+          segments: Json | null
           source_video_id: string
           start_s: number | null
           status: Database["public"]["Enums"]["clip_status_t"]
@@ -618,6 +619,7 @@ export type Database = {
           pick_reason?: string | null
           prompt?: string | null
           requested_by?: string | null
+          segments?: Json | null
           source_video_id: string
           start_s?: number | null
           status?: Database["public"]["Enums"]["clip_status_t"]
@@ -638,6 +640,7 @@ export type Database = {
           pick_reason?: string | null
           prompt?: string | null
           requested_by?: string | null
+          segments?: Json | null
           source_video_id?: string
           start_s?: number | null
           status?: Database["public"]["Enums"]["clip_status_t"]

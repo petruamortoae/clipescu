@@ -54,7 +54,7 @@ Test checklist: clips start and end on sentence boundaries; captions are in sync
 Requirements:
 - P2.1 `/companie/campanii/[id]/biblioteca`: grid of clips with player, title, hook, pick reason. Buttons "Aproba" and "Ascunde" per clip, and "Aproba toate".
 - P2.2 When at least one clip is approved the company can press "Lanseaza campania", which sets `campaigns.status = 'live'`.
-- P2.3 `prompt_clip` handler: load the row, load the source transcript, ask the LLM for the single best moment that matches the clipper's prompt, 15 to 45 seconds, and that does not overlap an existing approved clip by more than 80 percent. Render with P1.5. Set `status 'approved'`, fill title, hook and `pick_reason`. If nothing matches, set `failed` and put a short Romanian explanation in `pick_reason`.
+- P2.3 `prompt_clip` handler: load the row, load the source transcript, ask the LLM for a collage of the moments that match the clipper's prompt (2 to 5 pieces of the source, one when everything is in one place), 15 to 45 seconds together, and that does not overlap an existing approved clip by more than 80 percent. Render with P1.5. Set `status 'approved'`, fill title, hook and `pick_reason`. If nothing matches, set `failed` and put a short Romanian explanation in `pick_reason`.
 - P2.4 Target time for a prompt clip: under 25 seconds from job insert to `approved`, because this runs live on stage. The transcript is already stored, so only one LLM call and one render happen.
 
 Definition of done: Alex's page can insert a prompt request and sees the finished clip appear without a refresh.

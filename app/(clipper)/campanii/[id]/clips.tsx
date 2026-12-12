@@ -45,7 +45,7 @@ function LibraryClip({ clip, campaignId, clipperId, unlocked, index }: {
     <motion.li className="min-w-0" initial="hidden" animate="show"
       variants={clip.own && index < MAX_ANIMATED_ITEMS ? clipGenerated : undefined}>
       <VideoCard src={clip.preview} cleanSrc={unlocked && clip.captioned ? clip.cleanPreview : null} poster={clip.poster} title={title} subtitle={clip.hook} className="h-full"
-        badge={clip.own ? <Badge variant="primary">Unghiul tău</Badge> : undefined}>
+        badge={clip.own ? <Badge variant="primary">Colajul tău</Badge> : undefined}>
         {!clip.preview && <p className="text-sm text-muted">Previzualizarea nu este disponibilă.</p>}
         <motion.div
           key={unlocked ? "open" : "locked"}

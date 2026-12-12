@@ -10,7 +10,7 @@ import type { CampaignDetails } from "../data";
 import { requestClip } from "./actions";
 import { MAX_PROMPT_LENGTH, PROMPT_LIMIT, PROMPT_LIMIT_MESSAGE, SLOW_JOB_MESSAGE } from "./workflow";
 
-const STEPS = ["În așteptare", "Alegem momentul", "Montăm clipul"];
+const STEPS = ["În așteptare", "Alegem momentele", "Lipim colajul"];
 
 /** The sound of the clip that is being made, and how far it is. */
 function Making({ step }: { step: number }) {
@@ -56,24 +56,25 @@ export function PromptRequest({ campaignId, details }: { campaignId: string; det
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="clip-prompt" className="flex items-center gap-2 text-lg font-bold">
               <Sparkles aria-hidden size={20} className="text-primary" />
-              Vrei un clip doar al tău?
+              Ce momente vrei în colajul tău?
             </label>
             {accepted && <Badge>{details.promptCount} din {PROMPT_LIMIT} cereri folosite azi</Badge>}
           </div>
+          <p id="clip-prompt-help" className="text-sm text-muted">Căutăm în filmarea campaniei, tăiem momentele care se potrivesc și le lipim. Nu adăugăm nimic din afara ei.</p>
           <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end">
-            <Textarea id="clip-prompt" maxLength={MAX_PROMPT_LENGTH} ref={field} rows={2} className="min-w-0 flex-1 text-base"
-              placeholder="De exemplu: doar momentele amuzante" required disabled={disabled}
+            <Textarea id="clip-prompt" aria-describedby="clip-prompt-help" maxLength={MAX_PROMPT_LENGTH} ref={field} rows={2} className="min-w-0 flex-1 text-base"
+              placeholder="De exemplu: momentele amuzante" required disabled={disabled}
               value={prompt} onChange={(event) => setPrompt(event.target.value)} />
             <Button className="min-h-12" type="submit" disabled={disabled || !prompt.trim()}>
-              {busy ? "Se trimite…" : "Generează clipul meu"}
+              {busy ? "Se trimite…" : "Fă colajul"}
             </Button>
           </div>
           {!accepted ? (
-            <p className="text-sm text-muted">Poți cere un clip după ce ești acceptat în campanie.</p>
+            <p className="text-sm text-muted">Poți cere un colaj după ce ești acceptat în campanie.</p>
           ) : limited ? (
             <p className="text-sm text-warn" role="status">{PROMPT_LIMIT_MESSAGE}</p>
           ) : !details.clips.length && (
-            <p className="text-sm text-muted">Vei putea cere un clip după ce apare primul material aprobat.</p>
+            <p className="text-sm text-muted">Vei putea cere un colaj după ce apare primul material aprobat.</p>
           )}
           {message && !limited && <p className="text-sm text-danger" role="alert">{message}</p>}
         </form>
@@ -88,7 +89,7 @@ export function PromptRequest({ campaignId, details }: { campaignId: string; det
                 {row.delayed && <p className="text-sm text-warn">{SLOW_JOB_MESSAGE}</p>}
                 {row.status === "failed" && (
                   <>
-                    <p className="wrap-anywhere text-sm text-danger">{row.reason?.trim() || "Nu am putut genera clipul. Descrie alt moment din filmare."}</p>
+                    <p className="wrap-anywhere text-sm text-danger">{row.reason?.trim() || "Nu am putut face colajul. Descrie alte momente din filmare."}</p>
                     {!disabled && (
                       <Button type="button" variant="secondary" className="mt-auto min-h-12"
                         onClick={() => {

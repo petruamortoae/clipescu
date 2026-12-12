@@ -274,7 +274,7 @@ export const levelCard: Variants = {
 };
 
 /** Confetti for achievements and level up. Does nothing with reduced motion. */
-export async function celebrate({ colors = ["#c6ff3d", "#7c5cff", "#f5f5f7"], amount = 70 } = {}) {
+export async function celebrate({ colors = ["#c6ff3d", "#ff6fff", "#e9ffb5"], amount = 70 } = {}) {
   if (typeof window === "undefined") return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const { default: confetti } = await import("canvas-confetti");

@@ -5,6 +5,7 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 const lime = "#c6ff3d";
+const pink = "#ff6fff";
 const ink = "#0b0b0f";
 const white = "#f5f5f7";
 
@@ -35,11 +36,11 @@ export default async function OpenGraphImage() {
     }}>
       <svg width="560" height="630" viewBox="0 0 560 630" style={{ position: "absolute", right: 0, top: 0 }}>
         <g transform="rotate(15 330 315)">
-          <rect x="106" y="-120" width="428" height="880" fill="#7c5cff" />
+          <rect x="106" y="-120" width="428" height="880" fill={pink} />
           <rect x="124" y="-120" width="392" height="880" fill={ink} />
           {[0, 1, 2].map((n) => (
             <rect key={n} x="152" y={n * 396 - 268} width="336" height="374" rx="14"
-              fill={n === 1 ? lime : "#7c5cff"} />
+              fill={n === 1 ? lime : pink} />
           ))}
           <path d="M280 234 L280 396 L408 315 Z" fill={ink} />
           {Array.from({ length: 22 }, (_, i) => (

@@ -15,7 +15,7 @@ const section = "scroll-mt-6 py-16 sm:py-20 lg:py-28";
 const copy = "max-w-xl text-lg leading-relaxed text-pretty text-muted";
 
 const steps = [
-  ["Alegi o campanie", "Verifici tariful și regulile. Iei o secvență din bibliotecă sau descrii momentul pe care vrei să ți-l găsească AI-ul."],
+  ["Alegi o campanie", "Verifici tariful și regulile. Iei o secvență din bibliotecă sau descrii ce momente vrei, iar AI-ul le taie din filmare și le lipește."],
   ["Editezi și postezi", "Montezi vertical, între 15 și 60 de secunde. Trimiți clipul la aprobare, îl publici pe TikTok, Reels sau Shorts și adaugi linkul."],
   ["Câștigi din vizualizări", "După ce atingi pragul campaniei, se iau în calcul și primele vizualizări verificate. Vezi suma și punctele în panou."],
 ];
@@ -36,7 +36,7 @@ function HowItWorks() {
         {steps.map(([title, text], i) => (
           <li key={title}>
             <div aria-hidden className="mb-4 flex items-center gap-4">
-              <b className={cn("text-3xl font-extrabold tracking-tight", ["text-pink", "text-primary", "text-text"][i])}>0{i + 1}</b>
+              <b className={cn("text-3xl font-extrabold tracking-tight", ["text-accent", "text-primary", "text-text"][i])}>0{i + 1}</b>
               <i className="h-3 flex-1 bg-[repeating-linear-gradient(90deg,var(--color-text)_0_1px,transparent_1px_9px)] opacity-35" />
               <Image src={`/landing/pas-${i + 1}.webp`} alt="" width={180} height={180} unoptimized className="size-16" />
             </div>
@@ -103,12 +103,12 @@ function Campaigns({ cards, memberships, numbers }: Landing) {
 function Calculator({ cards }: Pick<Landing, "cards">) {
   if (!cards.length) return null;
   return (
-    <section id="calculator" aria-labelledby="calculator-titlu" className={cn(section, "bg-ice text-on-primary")}>
+    <section id="calculator" aria-labelledby="calculator-titlu" className={cn(section, "bg-light text-on-primary")}>
       <div className={cn(container, "grid items-center gap-10 lg:grid-cols-[5fr_6fr] lg:gap-20")}>
         <div>
           <Kicker dark>Calculator de câștiguri</Kicker>
           <h2 id="calculator-titlu" className={cn(heading, "my-6")}>
-            Cât face<br />un clip<span className="[text-shadow:0.06em_0.05em_var(--color-pink)]">?</span>
+            Cât face<br />un clip<span className="[text-shadow:0.06em_0.05em_var(--color-accent)]">?</span>
           </h2>
           <p className="max-w-xl text-lg leading-relaxed text-pretty">
             Alege artistul și mută cursorul. Sub pragul campaniei strângi doar puncte. După prag primești bani
@@ -123,7 +123,7 @@ function Calculator({ cards }: Pick<Landing, "cards">) {
   );
 }
 
-const passColors = ["bg-primary", "bg-pink sm:-rotate-2 z-1", "bg-ice", "bg-primary"];
+const passColors = ["bg-primary", "bg-accent sm:-rotate-2 z-1", "bg-light", "bg-primary"];
 
 function Rewards({ rewards }: Pick<Landing, "rewards">) {
   return (

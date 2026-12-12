@@ -61,8 +61,8 @@ export default function RulesPage() {
           <section id="clip" className={section}>
             <h2 className={heading}>Cele 7 reguli ale clipului</h2>
             <p>Intră în campanie sau apasă „Aplică la campanie” dacă este nevoie de aprobare.
-              După acceptare poți descărca un clip, cere o secvență nouă sau încărca montajul tău.
-              Ai cel mult trei cereri de secvențe pe zi în fiecare campanie.</p>
+              După acceptare poți descărca un clip, cere un colaj din momentele filmării sau încărca montajul tău.
+              Ai cel mult trei cereri de colaj pe zi în fiecare campanie.</p>
             <ul className="space-y-3">
               {checklist.map(([title, copy]) => (
                 <li key={title} className="flex items-start gap-3">

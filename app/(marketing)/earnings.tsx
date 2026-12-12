@@ -43,7 +43,7 @@ export function Earnings({ campaigns }: { campaigns: Terms[] }) {
   const show = (value: number) => { setStep(null); setViews(value); };
 
   return (
-    <div className="min-w-0 rounded-card bg-bg p-5 text-text shadow-[5px_5px_0_var(--color-pink)] sm:p-9 sm:shadow-[8px_8px_0_var(--color-pink)]">
+    <div className="min-w-0 rounded-card bg-bg p-5 text-text shadow-[5px_5px_0_var(--color-accent)] sm:p-9 sm:shadow-[8px_8px_0_var(--color-accent)]">
       {campaigns.length > 1 && (
         <div role="group" aria-label="Campania" className="mb-6 flex flex-wrap gap-2">
           {campaigns.map((c) => (

@@ -26,9 +26,10 @@ const ART = /* glsl */ `
   uniform float uTime;
   uniform sampler2D uPerformers;
   const vec3 LIME = vec3(0.565, 1.0, 0.047);
-  const vec3 VIOLET = vec3(0.30, 0.15, 1.0);
-  const vec3 RED = vec3(1.0, 0.10, 0.13);
-  const vec3 AMBER = vec3(1.0, 0.45, 0.03);
+  const vec3 PINK = vec3(1.0, 0.159, 1.0);
+  const vec3 LIGHT = vec3(0.815, 1.0, 0.462);
+  // The dark green of the palette, three times brighter: a lamp has to light the stage.
+  const vec3 DEEP = vec3(0.217, 0.358, 0.026);
 
   float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
   float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -96,8 +97,8 @@ const ART = /* glsl */ `
     float r = hash(cell * 1.37 + 3.1);
     // Neighbouring frames never use the same shot.
     float kind = mod(cell, 3.0);
-    vec3 a = r < 0.34 ? VIOLET : (r < 0.67 ? RED : vec3(0.03, 0.22, 0.95));
-    vec3 b = r < 0.34 ? LIME : (r < 0.67 ? AMBER : vec3(0.55, 0.75, 1.0));
+    vec3 a = r < 0.34 || r >= 0.67 ? PINK : DEEP;
+    vec3 b = r < 0.67 ? LIME : LIGHT;
     vec2 p = vec2((uv.x - 0.5) * aspect, uv.y);
     float side = hash(cell + 0.5) - 0.5;
     vec3 col = mix(a * 0.04, a * 0.20, uv.y);

@@ -118,7 +118,7 @@ const promptRequest = z.object({ campaignId: rowId, prompt: z.string().trim().mi
 
 export async function requestClip(input: z.infer<typeof promptRequest>) {
   const parsed = promptRequest.safeParse(input);
-  if (!parsed.success) return `Descrie clipul în cel mult ${MAX_PROMPT_LENGTH} de caractere.`;
+  if (!parsed.success) return `Descrie colajul în cel mult ${MAX_PROMPT_LENGTH} de caractere.`;
   const { campaignId, prompt } = parsed.data;
   const access = await campaignAccess(campaignId);
   if (!access || access.member?.status !== "accepted") return locked;
@@ -129,7 +129,7 @@ export async function requestClip(input: z.infer<typeof promptRequest>) {
     nextSlot(db, campaignId, viewer.id, "prompt_clip", campaign.daily_submission_cap),
   ]);
   if ("error" in slot) return slot.error;
-  if (source.error || !source.data) return "Vei putea cere un clip după ce apare primul material aprobat.";
+  if (source.error || !source.data) return "Vei putea cere un colaj după ce apare primul material aprobat.";
   const { error } = await db.from("library_clips").insert({
     id: slot.id, campaign_id: campaignId, source_video_id: source.data.source_video_id,
     origin: "prompt", requested_by: viewer.id, prompt, status: "pending",

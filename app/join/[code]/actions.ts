@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { eventId } from "@/lib/points/events";
 import { recomputeBatch } from "@/lib/points/batch";
+import { clipSegments, totalLength } from "@/lib/video/segments";
 
 const join = z.object({
   campaignId: z.uuid(),
@@ -61,7 +62,7 @@ export async function postAsGuest(input: z.infer<typeof post>) {
   const [access, { data: clip }] = await Promise.all([
     guestAccess(campaignId),
     (await createClient()).from("library_clips")
-      .select("id, title, moment_type, hook_type, start_s, end_s, path_clean, path_captioned")
+      .select("id, title, moment_type, hook_type, start_s, end_s, segments, path_clean, path_captioned")
       .eq("id", clipId).eq("campaign_id", campaignId).eq("status", "approved").maybeSingle(),
   ]);
   if (!access) return unavailable;
@@ -76,7 +77,7 @@ export async function postAsGuest(input: z.infer<typeof post>) {
   const hour = Number(new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Bucharest", hour: "2-digit", hourCycle: "h23",
   }).format(now));
-  const duration = clip.end_s != null && clip.start_s != null ? Math.round(clip.end_s - clip.start_s) : 0;
+  const duration = Math.round(totalLength(clipSegments(clip)));
   const { error } = await db.from("submissions").insert({
     id: submissionId, campaign_id: campaignId, clipper_id: id, library_clip_id: clip.id,
     status: "posted", first_pass: true, is_simulated: true, storage_path: null, caption: clip.title,

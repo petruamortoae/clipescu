@@ -1,4 +1,4 @@
-import type { Word } from "@/lib/ai/transcribe";
+import type { CutWord } from "./segments";
 
 const HOOK_SECONDS = 2;
 const MAX_WORDS = 4;
@@ -35,15 +35,16 @@ function plain(text: string): string {
 const endsSentence = (word: string) => /[.!?…]["”»')]*$/.test(word);
 
 /** Groups words into caption lines of 3 to 4 words. */
-export function captionLines(words: Word[]): Word[][] {
-  const lines: Word[][] = [];
-  let line: Word[] = [];
+export function captionLines(words: CutWord[]): CutWord[][] {
+  const lines: CutWord[][] = [];
+  let line: CutWord[] = [];
   for (const word of words) {
     const last = line.at(-1);
     const chars = line.reduce((sum, item) => sum + item.word.length + 1, word.word.length);
     const full =
       last !== undefined &&
-      (line.length >= MAX_WORDS ||
+      (word.joint ||
+        line.length >= MAX_WORDS ||
         chars > MAX_CHARS ||
         word.start - last.end > PAUSE ||
         endsSentence(last.word));
@@ -60,18 +61,11 @@ export function captionLines(words: Word[]): Word[][] {
 /**
  * Burned captions for one clip: white with a black outline in the lower third, the
  * spoken word in lime, and the hook on a lime label for the first two seconds.
- * Word times are those of the source video; `start` and `end` are the clip's range.
+ * Word times are those of the clip, see `cutWords`.
  */
-export function buildAss(words: Word[], start: number, end: number, hookText: string): string {
-  const length = end - start;
+export function buildAss(words: CutWord[], length: number, hookText: string): string {
   const inside = words
-    // By the middle of the word, so neighbours cut at the edge do not flash.
-    .filter((word) => (word.start + word.end) / 2 > start && (word.start + word.end) / 2 < end)
-    .map((word) => ({
-      word: plain(word.word),
-      start: Math.max(0, word.start - start),
-      end: Math.min(length, word.end - start),
-    }))
+    .map((word) => ({ ...word, word: plain(word.word) }))
     .filter((word) => word.word);
 
   const events: string[] = [];

@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { findMoment } from "@/lib/ai/moments";
+import { findCollage } from "@/lib/ai/moments";
 import type { Transcript } from "@/lib/ai/transcribe";
+import { clipSegments, totalLength } from "@/lib/video/segments";
 import type { Json } from "@/types/database";
 import { renderAndUpload } from "../clips";
 import { db, must, write } from "../db";
@@ -11,7 +12,8 @@ const MAX_REQUEST = 500;
 export const clipPayload = z.object({ library_clip_id: z.uuid() });
 
 /**
- * P2.3: cuts the clip a clipper asked for and approves it. It runs live on stage,
+ * P2.3: cuts the clip a clipper asked for and approves it: a collage of moments from
+ * the source video, nothing else. It runs live on stage,
  * so the video is fetched while the model reads the transcript.
  */
 export async function handlePromptClip(payload: Json): Promise<void> {
@@ -20,7 +22,7 @@ export async function handlePromptClip(payload: Json): Promise<void> {
     db
       .from("library_clips")
       .select(
-        `id, campaign_id, source_video_id, prompt, status, start_s, end_s, hook_text, path_clean,
+        `id, campaign_id, source_video_id, prompt, status, start_s, end_s, segments, hook_text, path_clean,
          source_videos(id, storage_path, duration_s, transcript),
          campaigns(artist_name, track_title, description)`,
       )
@@ -53,6 +55,7 @@ export async function handlePromptClip(payload: Json): Promise<void> {
           status: "processing",
           start_s: null,
           end_s: null,
+          segments: null,
           pick_reason: null,
           path_clean: null,
           path_captioned: null,
@@ -71,17 +74,16 @@ export async function handlePromptClip(payload: Json): Promise<void> {
       await must(() =>
         db
           .from("library_clips")
-          .select("start_s, end_s, title, status")
+          .select("start_s, end_s, segments, title, status")
           .eq("source_video_id", source.id)
           .in("status", ["approved", "hidden"]),
       )
     ).map((other) => ({
-      start: Number(other.start_s),
-      end: Number(other.end_s),
+      segments: clipSegments(other),
       title: other.title ?? "clip",
       status: other.status,
     }));
-    const found = await findMoment({
+    const found = await findCollage({
       words: transcript.words,
       duration: Number(source.duration_s),
       artist: clip.campaigns.artist_name,
@@ -89,14 +91,20 @@ export async function handlePromptClip(payload: Json): Promise<void> {
       description: clip.campaigns.description,
       request,
       taken: others.filter((other) => other.status === "approved"),
-      hidden: others.filter((other) => other.status === "hidden"),
+      hidden: others.filter((other) => other.status === "hidden").flatMap((other) => other.segments),
     });
-    if (!found.moment) return refuse(id, found.reason);
-    const { start, end, ...texts } = found.moment;
-    const choice = { ...texts, start_s: start, end_s: end };
+    if (!found.collage) return refuse(id, found.reason);
+    const { segments, ...texts } = found.collage;
+    const choice = {
+      ...texts,
+      start_s: segments[0].start,
+      end_s: segments.at(-1)!.end,
+      segments: segments.map(({ start, end }) => [start, end]),
+    };
     await write(() => db.from("library_clips").update(choice).eq("id", id));
     cut = { ...clip, ...choice };
-    console.log(`  moment ${start}-${end} s: ${texts.title}`);
+    const cuts = segments.map(({ start, end }) => `${start}-${end}`).join(", ");
+    console.log(`  ${totalLength(segments).toFixed(1)} s from ${cuts}: ${texts.title}`);
   }
 
   const { path_clean } = await renderAndUpload(cut, await file, transcript.words, async (paths) => {

@@ -3,7 +3,7 @@ import type { Database, Tables } from "@/types/database";
 
 export type LibraryClip = Pick<
   Tables<"library_clips">,
-  | "id" | "origin" | "status" | "prompt" | "start_s" | "end_s" | "title" | "hook_text"
+  | "id" | "origin" | "status" | "prompt" | "start_s" | "end_s" | "segments" | "title" | "hook_text"
   | "pick_reason" | "path_captioned" | "path_clean" | "thumbnail_path"
 >;
 
@@ -15,7 +15,7 @@ export async function loadLibrary(
   const { data, error } = await supabase
     .from("library_clips")
     .select(
-      "id, origin, status, prompt, start_s, end_s, title, hook_text, pick_reason, path_captioned, path_clean, thumbnail_path",
+      "id, origin, status, prompt, start_s, end_s, segments, title, hook_text, pick_reason, path_captioned, path_clean, thumbnail_path",
     )
     .eq("campaign_id", campaignId)
     .neq("status", "failed")

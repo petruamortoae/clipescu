@@ -269,9 +269,9 @@ function Meter({ label, note, share, best }: MeterProps) {
           {share === null ? NOT_ENOUGH : percent(share)}
         </span>
       </div>
-      <div aria-hidden className="h-2 overflow-hidden rounded-pill bg-border">
+      <div aria-hidden className="h-2 overflow-hidden rounded-pill bg-bg">
         <div
-          className={cn("h-full rounded-pill", best ? "bg-primary" : "bg-accent")}
+          className={cn("h-full rounded-pill", best ? "bg-primary" : "bg-deep")}
           style={{ width: `${Math.min(100, (share ?? 0) * 100)}%` }}
         />
       </div>

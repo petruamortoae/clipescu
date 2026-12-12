@@ -28,7 +28,7 @@ export function LengthChart({ bars, decimals = 0 }: { bars: LengthBar[]; decimal
     label,
     value: value ?? 0,
     text: value === null ? "Date insuficiente" : percent(value, decimals),
-    fill: value === best ? "var(--color-primary)" : "var(--color-accent)",
+    fill: value === best ? "var(--color-primary)" : "var(--color-deep)",
   }));
   return (
     <div className="h-56">

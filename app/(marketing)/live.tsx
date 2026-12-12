@@ -126,7 +126,7 @@ export function TopFive({ campaigns, boards }: { campaigns: BoardCampaign[]; boa
           aprobate din prima și pentru zilele la rând în care postezi.
         </p>
         <div className="mt-8 flex items-center gap-6 border-t border-border pt-6">
-          <p className="shrink-0 text-6xl leading-none font-extrabold tracking-tighter text-pink">
+          <p className="shrink-0 text-6xl leading-none font-extrabold tracking-tighter text-accent">
             {campaign.daily_submission_cap}<span className="ml-1.5 text-xl tracking-normal">/ zi</span>
           </p>
           <p className="max-w-sm text-muted">

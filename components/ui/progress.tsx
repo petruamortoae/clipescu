@@ -11,7 +11,7 @@ function Progress({ className, value, ...props }: ComponentProps<typeof Progress
     <ProgressPrimitive.Root
       data-slot="progress"
       value={percent}
-      className={cn("h-2 w-full overflow-hidden rounded-pill bg-border", className)}
+      className={cn("h-2 w-full overflow-hidden rounded-pill bg-deep/45", className)}
       {...props}
     >
       <ProgressPrimitive.Indicator

@@ -11,6 +11,7 @@ import {
   type VerdictRow,
 } from "@/lib/review/rules";
 import { probe, UnreadableVideo, type MediaInfo } from "@/lib/video/ffmpeg";
+import { clipSegments } from "@/lib/video/segments";
 import type { Json } from "@/types/database";
 import { db, must, write } from "../db";
 import { downloadFile, MissingFile } from "../files";
@@ -207,7 +208,7 @@ async function checkDuplicate(
   const approved = await must(() =>
     db
       .from("submissions")
-      .select("verdict, library_clips(source_video_id, start_s, end_s)")
+      .select("verdict, library_clips(source_video_id, start_s, end_s, segments)")
       .eq("campaign_id", submission.campaign_id)
       .eq("clipper_id", submission.clipper_id)
       .in("status", ["approved", "posted"])
@@ -217,10 +218,9 @@ async function checkDuplicate(
     const match = parseVerdict(verdict).find((row) => row.match)?.match;
     if (match) return match.source_video_id === sourceId && sameness(match.spans, spans) > MAX_SAME;
     // A post that was never reviewed (demo data): the library clip it started from.
-    if (clip?.source_video_id !== sourceId || clip.start_s === null || clip.end_s === null) {
-      return false;
-    }
-    return sameness([[Number(clip.start_s), Number(clip.end_s)]], spans) > MAX_SAME;
+    if (clip?.source_video_id !== sourceId) return false;
+    const pieces = clipSegments(clip).map(({ start, end }): Span => [start, end]);
+    return sameness(pieces, spans) > MAX_SAME;
   });
   return {
     rule: "duplicate",

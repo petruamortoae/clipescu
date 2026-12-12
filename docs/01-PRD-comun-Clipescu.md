@@ -477,7 +477,7 @@ Hours 22 to 24: reserve.
 ## 19. Design system (frozen at hour 1)
 
 - Fonts via `next/font`: Space Grotesk for headings, Inter for body.
-- Colors (Tailwind theme names): `bg #0B0B0F`, `surface #15151C`, `border #26262F`, `text #F5F5F7`, `muted #9A9AA8`, `primary #C6FF3D` (text on primary is `#0B0B0F`), `accent #7C5CFF`, `danger #FF4D5E`, `warn #FFB020`, `ok #2BD67B`.
+- Colors (Tailwind theme names): `bg #0B0B0F`, `surface #15151C`, `border #26262F`, `text #F5F5F7`, `muted #9A9AA8`, `primary #C6FF3D` (text on primary is `#0B0B0F`), `light #E9FFB5`, `deep #4C6117`, `accent #FF6FFF` (palette chosen on 12 December; text on accent is `#0B0B0F`), `danger #FF4D5E`, `warn #FFB020`, `ok #2BD67B`.
 - Radius 16 px on cards, 999 px on pills. Spacing on a 4 px grid.
 - Shared components in `components/ui`: Button, Card, Badge, Input, Textarea, Dialog, Tabs, Table, Progress, Toast, EmptyState, PageHeader, StatTile, VideoCard, DemoRibbon.
 - Status badge colors are the same everywhere: approved ok, rejected danger, human_review warn, reviewing and processing accent.
@@ -505,7 +505,7 @@ Rule: you do not edit files in the other person's folders. If you need a change 
 
 Alex's side talks to Petru's side only through these rows:
 
-1. Prompt clip request: Alex inserts `library_clips` (`origin 'prompt'`, `status 'pending'`, `requested_by`, `prompt`, `campaign_id`, `source_video_id`) and a `jobs` row (`type 'prompt_clip'`, `payload {library_clip_id}`). Petru's worker fills the paths and sets `status 'approved'` (prompt clips skip company approval in the demo) or `'failed'`. Alex's page listens on realtime for that row.
+1. Prompt clip request (a collage: 2 to 5 pieces of the source video, joined in the order of the video, saved in `library_clips.segments`; nothing is generated; decided on 12 December): Alex inserts `library_clips` (`origin 'prompt'`, `status 'pending'`, `requested_by`, `prompt`, `campaign_id`, `source_video_id`) and a `jobs` row (`type 'prompt_clip'`, `payload {library_clip_id}`). Petru's worker fills the paths and sets `status 'approved'` (prompt clips skip company approval in the demo) or `'failed'`. Alex's page listens on realtime for that row.
 2. Submission review: Alex uploads the file to bucket `submissions`, inserts `submissions` (`status 'uploaded'`) and a `jobs` row (`type 'review_submission'`, `payload {submission_id}`). Petru's worker sets `status`, `verdict`, `verdict_reason`, `first_pass`, then calls `onSubmissionReviewed(submissionId)` from `lib/points/hooks.ts` (written by Alex).
 3. Metrics: Alex's simulator inserts `submission_metrics` rows and calls `recomputeStats(clipperId, campaignId)` from `lib/points/stats.ts`. It then calls `computeScoreForSubmission(submissionId)` from `lib/score/index.ts` (written by Petru).
 

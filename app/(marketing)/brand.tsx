@@ -37,7 +37,7 @@ export function Logo({ className }: { className?: string }) {
 export function Kicker({ children, dark = false }: { children: ReactNode; dark?: boolean }) {
   return (
     <p className={cn("flex items-center gap-2.5 text-sm font-semibold tracking-wide", dark ? "text-on-primary" : "text-primary")}>
-      <i aria-hidden className={cn("size-2.5 rotate-8", dark ? "bg-on-primary" : "bg-pink")} />
+      <i aria-hidden className={cn("size-2.5 rotate-8", dark ? "bg-on-primary" : "bg-accent")} />
       {children}
     </p>
   );

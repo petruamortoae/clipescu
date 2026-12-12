@@ -24,7 +24,7 @@ export function ClipperId() {
   const move = (by: number) => setStyle((current) => (current + by + styles.length) % styles.length);
 
   return (
-    <section id="buletin" aria-labelledby="buletin-titlu" className="overflow-hidden bg-pink py-16 text-on-primary sm:py-20 lg:py-24">
+    <section id="buletin" aria-labelledby="buletin-titlu" className="overflow-hidden bg-accent py-16 text-on-primary sm:py-20 lg:py-24">
       <div className={cn(container, "grid items-center gap-12 lg:grid-cols-[5fr_6fr] lg:gap-20")}>
         <div>
           <Kicker dark>În curând</Kicker>

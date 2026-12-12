@@ -9,6 +9,7 @@ import { VideoCard } from "@/components/ui/video-card";
 import { clipGenerated } from "@/lib/motion/presets";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { clipSegments } from "@/lib/video/segments";
 import type { Tables } from "@/types/database";
 
 export const clock = (seconds: number | null) => {
@@ -35,7 +36,7 @@ export function ClipGrid({ className, children }: { className?: string; children
 type ClipTileProps = {
   clip: Pick<
     Tables<"library_clips">,
-    "id" | "status" | "title" | "hook_text" | "pick_reason" | "start_s" | "end_s" | "path_captioned" | "path_clean" | "thumbnail_path"
+    "id" | "status" | "title" | "hook_text" | "pick_reason" | "start_s" | "end_s" | "segments" | "path_captioned" | "path_clean" | "thumbnail_path"
   >;
   showHook?: boolean;
   badge?: ReactNode;
@@ -79,7 +80,7 @@ export function ClipTile({ clip, showHook, badge, className, children }: ClipTil
       >
         <p className="text-sm text-muted">{clip.pick_reason}</p>
         <p className="text-xs tabular-nums text-muted">
-          {clock(clip.start_s)} – {clock(clip.end_s)}
+          {clipSegments(clip).map(({ start, end }) => `${clock(start)} – ${clock(end)}`).join(" + ")}
         </p>
         {children}
         <div className="flex flex-col gap-2">

@@ -1,6 +1,8 @@
 import { rm } from "node:fs/promises";
 import type { Word } from "@/lib/ai/transcribe";
 import { renderClip } from "@/lib/video/render";
+import { clipSegments } from "@/lib/video/segments";
+import type { Json } from "@/types/database";
 import { uploadClipFile } from "./files";
 
 type ClipToRender = {
@@ -8,6 +10,7 @@ type ClipToRender = {
   campaign_id: string;
   start_s: number | null;
   end_s: number | null;
+  segments?: Json | null;
   hook_text: string | null;
 };
 
@@ -24,11 +27,11 @@ export async function renderAndUpload(
   words: Word[],
   onPlayable?: (paths: Omit<ClipPaths, "path_clean">) => Promise<void>,
 ): Promise<ClipPaths> {
-  if (clip.start_s === null || clip.end_s === null) throw new Error(`Clip ${clip.id} has no range`);
+  const segments = clipSegments(clip);
+  if (!segments.length) throw new Error(`Clip ${clip.id} has no range`);
   const rendered = await renderClip({
     sourcePath,
-    start: Number(clip.start_s),
-    end: Number(clip.end_s),
+    segments,
     words,
     hookText: clip.hook_text ?? "",
   });
