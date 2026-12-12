@@ -20,8 +20,22 @@ async function exists(file: string): Promise<boolean> {
   );
 }
 
+type Source = { id: string; storage_path: string };
+
+/** A prompt clip without a match ends before its download does. The next job joins it. */
+const downloads = new Map<string, Promise<string>>();
+
 /** Local path of a source video. Downloads it when it is not cached yet. */
-export async function getSource(source: { id: string; storage_path: string }): Promise<string> {
+export function getSource(source: Source): Promise<string> {
+  let download = downloads.get(source.id);
+  if (!download) {
+    download = fetchSource(source).finally(() => downloads.delete(source.id));
+    downloads.set(source.id, download);
+  }
+  return download;
+}
+
+async function fetchSource(source: Source): Promise<string> {
   await mkdir(CACHE, { recursive: true });
   const file = path.join(CACHE, `${source.id}${path.extname(source.storage_path).toLowerCase()}`);
   if (await exists(file)) {
@@ -80,7 +94,11 @@ async function pruneCache() {
 const TYPES: Record<string, string> = { ".mp4": "video/mp4", ".jpg": "image/jpeg" };
 
 /** Uploads to the public bucket `clips`. Retries, because the event runs on a hotspot. */
-export async function uploadClipFile(file: string, storagePath: string): Promise<void> {
+export async function uploadClipFile(
+  file: string,
+  storagePath: string,
+  attempts = 3,
+): Promise<void> {
   const body = await readFile(file);
   for (let attempt = 1; ; attempt++) {
     const { error } = await db.storage.from("clips").upload(storagePath, body, {
@@ -88,7 +106,7 @@ export async function uploadClipFile(file: string, storagePath: string): Promise
       upsert: true,
     });
     if (!error) return;
-    if (attempt === 3) throw new Error(`Upload of ${storagePath} failed: ${error.message}`);
-    await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+    if (attempt >= attempts) throw new Error(`Upload of ${storagePath} failed: ${error.message}`);
+    await new Promise((resolve) => setTimeout(resolve, Math.min(attempt, 6) * 1500));
   }
 }

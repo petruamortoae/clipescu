@@ -5,6 +5,7 @@ import { JobError } from "@/lib/ai/errors";
 import type { Enums, Json, Tables } from "@/types/database";
 import { db, must, write } from "./db";
 import { handleAutoClip } from "./handlers/auto-clip";
+import { clipPayload, handlePromptClip } from "./handlers/prompt-clip";
 import { sourcePayload, handleTranscribe } from "./handlers/transcribe";
 
 const POLL_MS = 2000;
@@ -13,6 +14,7 @@ const POLL_MS = 2000;
 const handlers: Partial<Record<Enums<"job_type_t">, (payload: Json) => Promise<void>>> = {
   transcribe: handleTranscribe,
   auto_clip: handleAutoClip,
+  prompt_clip: handlePromptClip,
 };
 
 /** Takes the oldest queued job and marks it as running. */
@@ -51,6 +53,33 @@ function describe(error: unknown): string {
   return `Eroare neașteptată: ${detail.slice(0, 300)}`;
 }
 
+/**
+ * The pages follow the row the job worked on, not only the job. By job type: a
+ * clipper can queue a prompt_clip job with any payload, also the id of a source.
+ */
+async function markFailed(job: Tables<"jobs">): Promise<void> {
+  if (job.type === "transcribe" || job.type === "auto_clip") {
+    const { source_video_id: id } = sourcePayload.parse(job.payload);
+    await write(() => db.from("source_videos").update({ status: "failed" }).eq("id", id), Infinity);
+  }
+  if (job.type === "prompt_clip") {
+    const { library_clip_id: id } = clipPayload.parse(job.payload);
+    await write(
+      () =>
+        db
+          .from("library_clips")
+          .update({
+            status: "failed",
+            pick_reason: "Nu am reușit să tai clipul. Mai încearcă o dată.",
+          })
+          .eq("id", id)
+          .eq("origin", "prompt")
+          .in("status", ["pending", "processing"]),
+      Infinity,
+    );
+  }
+}
+
 async function runJob(job: Tables<"jobs">): Promise<void> {
   const label = `${job.type} ${job.id.slice(0, 8)}`;
   const started = Date.now();
@@ -64,13 +93,7 @@ async function runJob(job: Tables<"jobs">): Promise<void> {
   } catch (error) {
     message = describe(error);
     console.error(`! ${label} failed after ${seconds()}:`, error);
-    const source = sourcePayload.safeParse(job.payload);
-    if (source.success) {
-      await db
-        .from("source_videos")
-        .update({ status: "failed" })
-        .eq("id", source.data.source_video_id);
-    }
+    await markFailed(job).catch((reason) => console.error("  row not marked as failed:", reason));
   }
   const result = {
     status: message === null ? ("done" as const) : ("failed" as const),

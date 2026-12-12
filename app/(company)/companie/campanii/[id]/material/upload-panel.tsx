@@ -1,7 +1,7 @@
 "use client";
 
 import { RotateCcw, Upload, X } from "lucide-react";
-import { useEffect, useRef, useState, useTransition, type DragEvent } from "react";
+import { useRef, useState, useSyncExternalStore, useTransition, type DragEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "@/components/ui/toast";
@@ -26,6 +26,35 @@ function problemWith(file: File): string | null {
 const extensionOf = (file: File) => file.name.split(".").at(-1)?.toLowerCase() ?? "";
 
 class UploadCancelled extends Error {}
+
+type UploadState =
+  | { kind: "sending"; name: string; percent: number; request: XMLHttpRequest }
+  /** Uploaded, but the work could not be started: no need to send the file again. */
+  | { kind: "unregistered"; path: string };
+
+/**
+ * Uploads by campaign, outside React: an upload goes on while the user looks at
+ * another page, and its progress is there when they come back.
+ */
+const uploads = new Map<string, UploadState>();
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** Closing the tab would lose the upload. */
+const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+
+function setUpload(campaignId: string, state: UploadState | null) {
+  if (state) uploads.set(campaignId, state);
+  else uploads.delete(campaignId);
+  if ([...uploads.values()].some(({ kind }) => kind === "sending")) {
+    window.addEventListener("beforeunload", warn);
+  } else window.removeEventListener("beforeunload", warn);
+  for (const listener of listeners) listener();
+}
 
 /**
  * Straight from the browser to Storage, as the signed-in user. XMLHttpRequest,
@@ -68,23 +97,15 @@ type UploadPanelProps = {
 
 export function UploadPanel({ campaignId, compact, onUploaded }: UploadPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const requestRef = useRef<XMLHttpRequest>(null);
-  const [upload, setUpload] = useState<{ name: string; percent: number } | null>(null);
   const [over, setOver] = useState(false);
-  /** Uploaded, but the work could not be started: no need to send the file again. */
-  const [unregistered, setUnregistered] = useState<string | null>(null);
+  const state = useSyncExternalStore(
+    subscribe,
+    () => uploads.get(campaignId) ?? null,
+    () => null,
+  );
+  const upload = state?.kind === "sending" ? state : null;
+  const unregistered = state?.kind === "unregistered" ? state.path : null;
   const busy = upload !== null;
-
-  // Closing the tab would lose the upload.
-  useEffect(() => {
-    if (!busy) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [busy]);
-
-  // Leaving the page stops the upload, so no file is left without a row.
-  useEffect(() => () => requestRef.current?.abort(), []);
 
   async function start(file: File | undefined) {
     if (!file || busy) return;
@@ -95,18 +116,17 @@ export function UploadPanel({ campaignId, compact, onUploaded }: UploadPanelProp
     }
     const path = `${campaignId}/${crypto.randomUUID()}.${extensionOf(file)}`;
     const request = new XMLHttpRequest();
-    requestRef.current = request;
-    setUpload({ name: file.name, percent: 0 });
+    const show = (percent: number) =>
+      setUpload(campaignId, { kind: "sending", name: file.name, percent, request });
+    show(0);
     try {
-      await uploadSource(file, path, request, (percent) => setUpload({ name: file.name, percent }));
+      await uploadSource(file, path, request, show);
       await register(path);
     } catch (error) {
+      setUpload(campaignId, null);
       if (!(error instanceof UploadCancelled)) {
         toast.error(error instanceof Error ? error.message : "Încărcarea nu a reușit.");
       }
-    } finally {
-      requestRef.current = null;
-      setUpload(null);
     }
   }
 
@@ -114,7 +134,7 @@ export function UploadPanel({ campaignId, compact, onUploaded }: UploadPanelProp
     const { error } = await registerSource({ campaignId, storagePath: path }).catch(() => ({
       error: "Filmarea e sus, dar s-a întrerupt conexiunea. Pornește prelucrarea din nou.",
     }));
-    setUnregistered(error ? path : null);
+    setUpload(campaignId, error ? { kind: "unregistered", path } : null);
     if (error) {
       toast.error(error);
       return;
@@ -158,7 +178,7 @@ export function UploadPanel({ campaignId, compact, onUploaded }: UploadPanelProp
                   variant="ghost"
                   size="icon"
                   aria-label="Oprește încărcarea"
-                  onClick={() => requestRef.current?.abort()}
+                  onClick={() => upload.request.abort()}
                 >
                   <X aria-hidden />
                 </Button>

@@ -26,16 +26,18 @@ export const requireStaff = cache(async () => {
  * One campaign of the caller's own company (any campaign for the group admin).
  * RLS is not enough here: live campaigns of other companies are public to read.
  */
-export async function requireCampaign(id: string) {
+export const requireCampaign = cache(async (id: string) => {
   const { supabase, profile } = await requireStaff();
   if (!z.uuid().safeParse(id).success) notFound();
   const { data: campaign, error } = await supabase
     .from("campaigns")
-    .select("id, company_id, code, title, artist_name, status")
+    .select(
+      "id, company_id, code, title, artist_name, status, campaign_points, requires_approval, min_views_threshold",
+    )
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!campaign) notFound();
   if (profile.role !== "group_admin" && campaign.company_id !== profile.company_id) notFound();
   return { supabase, profile, campaign };
-}
+});

@@ -4,6 +4,9 @@ import type { Database, Enums, Tables } from "@/types/database";
 /** Bucket `sources`. The free Supabase plan stops at 50 MB; the contract allows 500. */
 export const MAX_SOURCE_MB = 50;
 
+/** The jobs that turn a video into clips. */
+export const SOURCE_JOBS: Enums<"job_type_t">[] = ["transcribe", "auto_clip"];
+
 export type Clip = Pick<
   Tables<"library_clips">,
   | "id" | "source_video_id" | "status" | "start_s" | "end_s" | "title" | "hook_text"
@@ -40,6 +43,8 @@ export async function loadSources(
     supabase
       .from("jobs")
       .select("id, type, status, error, created_at, source:payload->>source_video_id")
+      // Other types can carry any payload: every signed-in user may queue them.
+      .in("type", SOURCE_JOBS)
       .in("payload->>source_video_id", ids)
       .order("created_at", { ascending: false }),
     supabase

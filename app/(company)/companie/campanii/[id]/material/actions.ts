@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { requireCampaign, requireStaff } from "../../../_lib/access";
+import { SOURCE_JOBS } from "./data";
 
 type Result = { error: string | null };
 
@@ -59,6 +60,7 @@ export async function retrySource(input: string): Promise<Result> {
   const { data: job } = await supabase
     .from("jobs")
     .select("type, status")
+    .in("type", SOURCE_JOBS)
     .eq("payload->>source_video_id", sourceId)
     .order("created_at", { ascending: false })
     .limit(1)

@@ -99,7 +99,7 @@ export function videoEncoder(): Promise<string[]> {
   encoder ??= ffmpeg([
     "-f", "lavfi", "-i", "color=s=1080x1920:d=0.1", "-c:v", "h264_nvenc", "-f", "null", "-",
   ]).then(
-    () => ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "26", "-b:v", "0"],
+    () => ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "26", "-b:v", "0"],
     () => ["-c:v", "libx264", "-preset", "veryfast", "-crf", "24"],
   );
   return encoder;

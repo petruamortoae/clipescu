@@ -1,0 +1,138 @@
+"use client";
+
+import { Rocket } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Switch } from "radix-ui";
+import { useId, useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/toast";
+import type { Tables } from "@/types/database";
+import { saveCampaign } from "./actions";
+import { campaignSchema } from "./schema";
+
+export type Campaign = Pick<
+  Tables<"campaigns">,
+  "id" | "status" | "campaign_points" | "requires_approval" | "min_views_threshold"
+>;
+
+/** "1000", "1.000" and "1 000" are the same number here. Anything else is NaN. */
+function parsePoints(text: string): number {
+  const clean = text.trim().replace(/^(\d{1,3})((?:[. ]\d{3})+)$/, (all) => all.replace(/[. ]/g, ""));
+  return /^\d+$/.test(clean) ? Number(clean) : NaN;
+}
+
+type LaunchPanelProps = { campaign: Campaign; approved: number };
+
+/** Reward settings and "Lansează campania" (P2.2, P2.5). Once live, only the settings. */
+export function LaunchPanel({ campaign, approved }: LaunchPanelProps) {
+  const router = useRouter();
+  const id = useId();
+  const [points, setPoints] = useState(String(campaign.campaign_points));
+  const [requiresApproval, setRequiresApproval] = useState(campaign.requires_approval);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const live = campaign.status === "live";
+  const changed =
+    parsePoints(points) !== campaign.campaign_points || requiresApproval !== campaign.requires_approval;
+
+  function submit() {
+    const input = {
+      campaignId: campaign.id,
+      points: parsePoints(points),
+      requiresApproval,
+      launch: !live,
+    };
+    const parsed = campaignSchema.safeParse(input);
+    setError(parsed.success ? null : parsed.error.issues[0].message);
+    if (!parsed.success) return;
+    startTransition(async () => {
+      const result = await saveCampaign(input).catch(() => ({
+        error: "Nu am putut salva. Verifică conexiunea.",
+      }));
+      if (result.error) toast.error(result.error);
+      else toast.success(live ? "Am salvat." : "Campania e live. Clipperii o văd acum.");
+      router.refresh();
+    });
+  }
+
+  return (
+    <Card className="gap-6 p-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-2xl font-bold tracking-tight">
+          {live ? "Campania e live." : "Gata de lansare?"}
+        </h2>
+        <p className="text-muted">
+          {live
+            ? "Clipperii descarcă din bibliotecă doar clipurile aprobate."
+            : approved > 0
+              ? "Stabilește recompensa și dă drumul clipperilor."
+              : "Aprobă cel puțin un clip ca să poți lansa."}
+        </p>
+      </div>
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+        className="grid items-start gap-6 md:grid-cols-[1fr_1fr_auto]"
+      >
+        <div className="flex flex-col gap-2">
+          <label htmlFor={`${id}-points`} className="font-medium">
+            Puncte pe clip valid
+          </label>
+          <Input
+            id={`${id}-points`}
+            inputMode="numeric"
+            autoComplete="off"
+            value={points}
+            onChange={(event) => setPoints(event.target.value)}
+            aria-invalid={error !== null}
+            aria-describedby={`${id}-points-help`}
+          />
+          <p
+            id={`${id}-points-help`}
+            role={error ? "alert" : undefined}
+            className={error ? "text-sm text-danger" : "text-sm text-muted"}
+          >
+            {error ??
+              `Pentru fiecare clip aprobat care trece de ${campaign.min_views_threshold.toLocaleString("ro-RO")} de vizualizări.`}
+          </p>
+        </div>
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${id}-approval`} className="font-medium">
+              Intrare doar cu acord
+            </label>
+            <p id={`${id}-approval-help`} className="text-sm text-muted">
+              {requiresApproval
+                ? "Accepți fiecare clipper înainte să înceapă."
+                : "Oricine poate intra imediat în campanie."}
+            </p>
+          </div>
+          <Switch.Root
+            id={`${id}-approval`}
+            checked={requiresApproval}
+            onCheckedChange={setRequiresApproval}
+            aria-describedby={`${id}-approval-help`}
+            className="relative h-7 w-12 shrink-0 rounded-pill bg-border transition-colors before:absolute before:-inset-2 data-[state=checked]:bg-primary"
+          >
+            <Switch.Thumb className="block size-5 translate-x-1 rounded-pill bg-text transition-transform data-[state=checked]:translate-x-6 data-[state=checked]:bg-on-primary motion-reduce:transition-none" />
+          </Switch.Root>
+        </div>
+        <Button
+          type="submit"
+          size={live ? "md" : "lg"}
+          variant={live ? "secondary" : "primary"}
+          disabled={pending || (live ? !changed : approved === 0)}
+          className="md:mt-8"
+        >
+          {!live && <Rocket aria-hidden />}
+          {live ? (pending ? "Salvez" : "Salvează") : pending ? "Lansez" : "Lansează campania"}
+        </Button>
+      </form>
+    </Card>
+  );
+}

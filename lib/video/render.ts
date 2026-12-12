@@ -50,7 +50,8 @@ export async function renderClip(input: RenderInput): Promise<RenderedClip> {
       "-movflags", "+faststart",
     ];
     const filter = [
-      "[0:v:0]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920",
+      // Crops first: scaling the parts nobody sees costs a second per clip.
+      "[0:v:0]crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=1080:1920",
       "setsar=1,fps=30,format=yuv420p,split=2[clean][raw];[raw]ass=captions.ass:fontsdir=.[captioned]",
     ].join(",");
     await ffmpeg(

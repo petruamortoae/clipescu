@@ -1,0 +1,119 @@
+import { z } from "zod";
+import { findMoment } from "@/lib/ai/moments";
+import type { Transcript } from "@/lib/ai/transcribe";
+import type { Json } from "@/types/database";
+import { renderAndUpload } from "../clips";
+import { db, must, write } from "../db";
+import { getSource } from "../files";
+
+const MAX_REQUEST = 500;
+
+export const clipPayload = z.object({ library_clip_id: z.uuid() });
+
+/**
+ * P2.3: cuts the clip a clipper asked for and approves it. It runs live on stage,
+ * so the video is fetched while Claude reads the transcript.
+ */
+export async function handlePromptClip(payload: Json): Promise<void> {
+  const { library_clip_id: id } = clipPayload.parse(payload);
+  const [clip] = await must(() =>
+    db
+      .from("library_clips")
+      .select(
+        `id, campaign_id, source_video_id, prompt, status, start_s, end_s, hook_text, path_clean,
+         source_videos(id, storage_path, duration_s, transcript),
+         campaigns(artist_name, track_title, description)`,
+      )
+      .eq("id", id)
+      .eq("origin", "prompt"),
+  );
+  if (!clip) return;
+  // Any clipper can queue this job again, so a finished clip is left alone. One
+  // without its clean version was cut off during the last upload.
+  const delivered = !["pending", "processing", "failed"].includes(clip.status);
+  if (delivered && (clip.path_clean || clip.start_s === null)) return;
+
+  const source = clip.source_videos;
+  const transcript = source.transcript as Transcript | null;
+  if (!transcript?.words.length || !source.duration_s) {
+    return refuse(id, "Filmarea campaniei nu e pregătită încă. Încearcă peste câteva minute.");
+  }
+  const request = clip.prompt?.trim().slice(0, MAX_REQUEST);
+  if (!request) return refuse(id, "Scrie ce fel de clip vrei, de exemplu: un moment amuzant.");
+
+  // A run that was cut off after the choice continues with the render. Only the
+  // worker sets "processing": a clipper can insert nothing but "pending".
+  const chosen = clip.status === "processing" && clip.start_s !== null;
+  let cut = delivered || chosen ? clip : null;
+  if (!cut) {
+    await write(() =>
+      db
+        .from("library_clips")
+        .update({
+          status: "processing",
+          start_s: null,
+          end_s: null,
+          pick_reason: null,
+          path_clean: null,
+          path_captioned: null,
+          thumbnail_path: null,
+        })
+        .eq("id", id),
+    );
+  }
+
+  const file = getSource(source);
+  // Awaited below, after Claude. Until then a failure must not stop the process.
+  file.catch(() => {});
+
+  if (!cut) {
+    const others = (
+      await must(() =>
+        db
+          .from("library_clips")
+          .select("start_s, end_s, title, status")
+          .eq("source_video_id", source.id)
+          .in("status", ["approved", "hidden"]),
+      )
+    ).map((other) => ({
+      start: Number(other.start_s),
+      end: Number(other.end_s),
+      title: other.title ?? "clip",
+      status: other.status,
+    }));
+    const found = await findMoment({
+      words: transcript.words,
+      duration: Number(source.duration_s),
+      artist: clip.campaigns.artist_name,
+      track: clip.campaigns.track_title,
+      description: clip.campaigns.description,
+      request,
+      taken: others.filter((other) => other.status === "approved"),
+      hidden: others.filter((other) => other.status === "hidden"),
+    });
+    if (!found.moment) return refuse(id, found.reason);
+    const { start, end, ...texts } = found.moment;
+    const choice = { ...texts, start_s: start, end_s: end };
+    await write(() => db.from("library_clips").update(choice).eq("id", id));
+    cut = { ...clip, ...choice };
+    console.log(`  moment ${start}-${end} s: ${texts.title}`);
+  }
+
+  const { path_clean } = await renderAndUpload(cut, await file, transcript.words, async (paths) => {
+    // By now the company may have hidden a delivered clip.
+    if (delivered) return;
+    await write(() =>
+      db.from("library_clips").update({ ...paths, status: "approved" }).eq("id", id),
+    );
+    console.log("  approved");
+  });
+  await write(() => db.from("library_clips").update({ path_clean }).eq("id", id));
+}
+
+/** The clipper reads `pick_reason` and can ask again. The job itself did its work. */
+async function refuse(id: string, reason: string): Promise<void> {
+  console.log(`  no clip: ${reason}`);
+  await write(() =>
+    db.from("library_clips").update({ status: "failed", pick_reason: reason }).eq("id", id),
+  );
+}

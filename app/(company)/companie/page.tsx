@@ -1,4 +1,4 @@
-import { Clapperboard, Upload } from "lucide-react";
+import { ArrowRight, Clapperboard } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StatusBadge } from "@/components/ui/badge";
@@ -38,7 +38,7 @@ export default async function CompanyPage() {
           {campaigns.map((campaign) => (
             <li key={campaign.id} className="flex">
               <Card asChild interactive className="flex-1">
-                <Link href={`/companie/campanii/${campaign.id}/material`}>
+                <Link href={`/companie/campanii/${campaign.id}/${campaign.status === "draft" ? "material" : "biblioteca"}`}>
                   <div className="flex items-center justify-between gap-3">
                     <StatusBadge status={campaign.status} />
                     <span className="text-sm text-muted">{campaign.code}</span>
@@ -48,8 +48,12 @@ export default async function CompanyPage() {
                     <CardDescription>{campaign.artist_name}</CardDescription>
                   </CardHeader>
                   <span className="mt-auto flex items-center gap-2 text-sm font-medium text-primary">
-                    <Upload aria-hidden className="size-4" />
-                    Material și clipuri
+                    {campaign.status === "draft"
+                      ? "Încarcă material"
+                      : campaign.status === "library_review"
+                        ? "Aprobă clipurile"
+                        : "Vezi biblioteca"}
+                    <ArrowRight aria-hidden className="size-4" />
                   </span>
                 </Link>
               </Card>
