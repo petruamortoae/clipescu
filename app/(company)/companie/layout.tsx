@@ -21,6 +21,12 @@ export default async function CompanyLayout({ children }: LayoutProps<"/companie
             >
               Campanii
             </Link>
+            <Link
+              href="/companie/verificare"
+              className="flex min-h-11 items-center text-sm text-muted transition-colors hover:text-text"
+            >
+              Verificare
+            </Link>
           </nav>
           <form action={signOut} className="flex min-w-0 items-center gap-3">
             <span className="truncate text-sm text-muted">{profile.display_name}</span>

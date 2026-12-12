@@ -6,6 +6,7 @@ import type { Enums, Json, Tables } from "@/types/database";
 import { db, must, write } from "./db";
 import { handleAutoClip } from "./handlers/auto-clip";
 import { clipPayload, handlePromptClip } from "./handlers/prompt-clip";
+import { handleReviewSubmission, sendToHuman } from "./handlers/review-submission";
 import { sourcePayload, handleTranscribe } from "./handlers/transcribe";
 
 const POLL_MS = 2000;
@@ -15,6 +16,7 @@ const handlers: Partial<Record<Enums<"job_type_t">, (payload: Json) => Promise<v
   transcribe: handleTranscribe,
   auto_clip: handleAutoClip,
   prompt_clip: handlePromptClip,
+  review_submission: handleReviewSubmission,
 };
 
 /** Takes the oldest queued job and marks it as running. */
@@ -78,6 +80,7 @@ async function markFailed(job: Tables<"jobs">): Promise<void> {
       Infinity,
     );
   }
+  if (job.type === "review_submission") await sendToHuman(job.payload);
 }
 
 async function runJob(job: Tables<"jobs">): Promise<void> {

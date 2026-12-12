@@ -62,17 +62,23 @@ type ProbeStream = {
   side_data_list?: { rotation?: number }[];
 };
 
+/** The file itself is broken, not this machine. */
+export class UnreadableVideo extends JobError {
+  constructor() {
+    super("Fișierul nu este un video valid. Exportă-l din nou ca MP4.");
+  }
+}
+
 export async function probe(file: string): Promise<MediaInfo> {
   const { code, stdout } = await start(ffprobePath(), [
     "-v", "error", "-print_format", "json", "-show_format", "-show_streams", file,
   ]);
-  const unreadable = new JobError("Fișierul nu este un video valid. Exportă-l din nou ca MP4.");
-  if (code !== 0) throw unreadable;
+  if (code !== 0) throw new UnreadableVideo();
 
   const data = JSON.parse(stdout) as { format?: { duration?: string }; streams?: ProbeStream[] };
   const video = data.streams?.find((stream) => stream.codec_type === "video");
   const duration = Number(data.format?.duration);
-  if (!video?.width || !video.height || !(duration > 0)) throw unreadable;
+  if (!video?.width || !video.height || !(duration > 0)) throw new UnreadableVideo();
 
   const rotation = Math.abs(video.side_data_list?.find((side) => side.rotation)?.rotation ?? 0);
   const turned = rotation % 180 === 90;

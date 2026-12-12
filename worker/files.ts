@@ -45,34 +45,44 @@ async function fetchSource(source: Source): Promise<string> {
   }
 
   const partial = `${file}.part`;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await download(source.storage_path, partial);
-      break;
-    } catch (error) {
-      if (error instanceof JobError) throw error;
-      if (attempt === 3) {
-        throw new JobError("Nu am putut descărca filmarea. Verifică internetul laptopului cu workerul.");
-      }
-      await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
-    }
-  }
+  await downloadFile("sources", source.storage_path, partial);
   await rename(partial, file);
   await pruneCache();
   return file;
 }
 
-async function download(storagePath: string, target: string): Promise<void> {
-  const { data, error } = await db.storage.from("sources").createSignedUrl(storagePath, 3600);
-  if (error) {
-    if (/not.?found/i.test(error.message)) {
-      throw new JobError("Nu găsesc fișierul video încărcat. Încarcă-l din nou.");
+export class MissingFile extends JobError {
+  constructor() {
+    super("Nu găsesc fișierul video încărcat. Încarcă-l din nou.");
+  }
+}
+
+type Bucket = "sources" | "submissions";
+
+/** Downloads a file from a private bucket. Three attempts: the event runs on a hotspot. */
+export async function downloadFile(bucket: Bucket, storagePath: string, target: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await download(bucket, storagePath, target);
+    } catch (error) {
+      if (error instanceof JobError) throw error;
+      if (attempt === 3) {
+        throw new JobError("Nu am putut descărca videoclipul. Verifică internetul laptopului cu workerul.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
     }
+  }
+}
+
+async function download(bucket: Bucket, storagePath: string, target: string): Promise<void> {
+  const { data, error } = await db.storage.from(bucket).createSignedUrl(storagePath, 3600);
+  if (error) {
+    if (/not.?found/i.test(error.message)) throw new MissingFile();
     throw error;
   }
   const response = await fetch(data.signedUrl);
   if (!response.ok || !response.body) {
-    throw new Error(`Download of the source failed (${response.status})`);
+    throw new Error(`Download failed (${response.status})`);
   }
   await pipeline(
     Readable.fromWeb(response.body as ReadableStream<Uint8Array>),

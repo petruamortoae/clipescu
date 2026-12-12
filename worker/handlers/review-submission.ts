@@ -1,0 +1,238 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { z } from "zod";
+import { transcribe, type Transcript, type Word } from "@/lib/ai/transcribe";
+import { onSubmissionReviewed } from "@/lib/points/hooks";
+import { judge } from "@/lib/review/judge";
+import { matchWords, MAX_SAME, MIN_MATCH, sameness, type Match } from "@/lib/review/match";
+import {
+  checkAdLabel, checkCredits, checkFormat, decide, MAX_SECONDS, parseVerdict, type Span,
+  type VerdictRow,
+} from "@/lib/review/rules";
+import { probe, UnreadableVideo, type MediaInfo } from "@/lib/video/ffmpeg";
+import type { Json } from "@/types/database";
+import { db, must, write } from "../db";
+import { downloadFile, MissingFile } from "../files";
+
+/** Fewer words cannot tell where a clip comes from. Music alone gives a few. */
+const MIN_WORDS = 10;
+/** Whisper finishes a sentence that is cut off at the end with words nobody said. */
+const INVENTED_WORDS = 3;
+/** Much too long is rejected anyway, so it is not worth a transcription. */
+const MAX_TRANSCRIBED = MAX_SECONDS * 3;
+
+export const submissionPayload = z.object({ submission_id: z.uuid() });
+
+const loadSubmission = (id: string) =>
+  must(() =>
+    db
+      .from("submissions")
+      .select(
+        `id, campaign_id, clipper_id, storage_path, caption, status, verdict,
+         campaigns(artist_name, track_title),
+         library_clips(campaign_id, moment_type, hook_type)`,
+      )
+      .eq("id", id),
+  );
+type Submission = Awaited<ReturnType<typeof loadSubmission>>[number];
+
+/** P3.1: checks the seven rules on the clipper's final version. Target: 30 seconds. */
+export async function handleReviewSubmission(payload: Json): Promise<void> {
+  const { submission_id: id } = submissionPayload.parse(payload);
+  const [submission] = await loadSubmission(id);
+  if (!submission) return;
+
+  // Any clipper can queue this job again. A decision stays; only the points run
+  // again, in case the worker stopped between the two. They never count twice.
+  if (!["uploaded", "reviewing"].includes(submission.status)) {
+    if (submission.verdict && ["approved", "rejected"].includes(submission.status)) {
+      await onSubmissionReviewed(id);
+    }
+    return;
+  }
+  await write(() => db.from("submissions").update({ status: "reviewing" }).eq("id", id));
+
+  const { verdict, info } = await review(submission);
+  const outcome = decide(verdict);
+  // The clipper chose the library clip, so it may be one of another campaign.
+  const clip = submission.library_clips;
+  const own = clip?.campaign_id === submission.campaign_id ? clip : null;
+  await write(() =>
+    db
+      .from("submissions")
+      .update({
+        ...outcome,
+        verdict,
+        // Decided later by a person when the clip goes to human review.
+        first_pass: outcome.status === "human_review" ? null : outcome.status === "approved",
+        length_s: info ? Math.round(info.duration * 10) / 10 : null,
+        moment_type: own?.moment_type ?? null,
+        hook_type: own?.hook_type ?? null,
+      })
+      .eq("id", id)
+      .eq("status", "reviewing"),
+  );
+  console.log(`  ${outcome.status}: ${outcome.verdict_reason}`);
+  await onSubmissionReviewed(id);
+}
+
+async function review(submission: Submission) {
+  const { artist_name: artist, track_title: track } = submission.campaigns;
+  const rows: VerdictRow[] = [
+    checkCredits(submission.caption, artist, track),
+    checkAdLabel(submission.caption),
+  ];
+
+  const dir = await mkdtemp(path.join(os.tmpdir(), "clipescu-review-"));
+  try {
+    const file = path.join(dir, "clip.mp4");
+    let info: MediaInfo;
+    try {
+      // The clipper wrote this path. It may only point into their own folder.
+      const folder = `${submission.campaign_id}/${submission.clipper_id}/`;
+      if (!submission.storage_path?.startsWith(folder)) throw new MissingFile();
+      await downloadFile("submissions", submission.storage_path, file);
+      info = await probe(file);
+    } catch (error) {
+      if (!(error instanceof MissingFile || error instanceof UnreadableVideo)) throw error;
+      rows.push({ rule: "format", pass: false, detail: error.message });
+      return { verdict: parseVerdict(rows), info: null };
+    }
+
+    rows.push(checkFormat(info));
+    if (info.duration <= MAX_TRANSCRIBED) {
+      rows.push(...(await checkSpeech(submission, file, info)));
+    }
+    return { verdict: parseVerdict(rows), info };
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  }
+}
+
+/**
+ * The rules that need to know what is said. When OpenAI or Claude does not answer,
+ * the rule stays undecided and a person looks at the clip, instead of a failed job.
+ */
+async function checkSpeech(
+  submission: Submission,
+  file: string,
+  info: MediaInfo,
+): Promise<VerdictRow[]> {
+  const { artist_name: artist, track_title: track } = submission.campaigns;
+  const undecided = (detail: string): VerdictRow => ({ rule: "from_material", pass: null, detail });
+
+  let words: Word[] = [];
+  if (info.hasAudio) {
+    try {
+      words = (await transcribe(file, track ? [artist, track] : [artist])).words;
+    } catch (error) {
+      console.error("  no transcript:", error);
+      return [undecided("Nu am putut asculta clipul automat.")];
+    }
+  }
+
+  const rows: VerdictRow[] = [];
+  let source: { words: Word[]; spans: Span[] } | null = null;
+  if (words.length < MIN_WORDS) {
+    rows.push(undecided("Nu am auzit destulă vorbire ca să recunosc filmarea."));
+  } else {
+    const found = await findInSources(submission.campaign_id, words);
+    if (!found) {
+      rows.push(undecided("Campania nu are încă o filmare cu care să compar."));
+    } else {
+      const { match, id, sourceWords } = found;
+      const percent = Math.round(match.share * 100);
+      const pass = match.share >= MIN_MATCH;
+      rows.push({
+        rule: "from_material",
+        pass,
+        detail: pass
+          ? `${percent}% din ce se aude e în filmarea campaniei.`
+          : `Clipul nu pare din materialul campaniei: doar ${percent}% din ce se aude e în filmare.`,
+        match: pass ? { source_video_id: id, spans: match.spans } : undefined,
+      });
+      if (pass) {
+        source = { words: sourceWords, spans: match.spans };
+        rows.push(await checkDuplicate(submission, id, match.spans));
+        if (words.length - match.until <= INVENTED_WORDS) words = words.slice(0, match.until);
+      }
+    }
+  }
+
+  try {
+    rows.push(...(await judge({ artist, track, caption: submission.caption, clip: words, source })));
+  } catch (error) {
+    console.error("  no answer from Claude:", error);
+  }
+  return rows;
+}
+
+/** The video of the campaign that says most of what the clip says. */
+async function findInSources(campaignId: string, words: Word[]) {
+  const sources = await must(() =>
+    db
+      .from("source_videos")
+      .select("id, transcript")
+      .eq("campaign_id", campaignId)
+      .not("transcript", "is", null),
+  );
+  let best: { id: string; match: Match; sourceWords: Word[] } | null = null;
+  for (const { id, transcript } of sources) {
+    const sourceWords = (transcript as Transcript).words;
+    const match = matchWords(words, sourceWords);
+    if (!best || match.share > best.match.share) best = { id, match, sourceWords };
+  }
+  return best;
+}
+
+/** Against the approved clips of the same clipper in the same campaign. */
+async function checkDuplicate(
+  submission: Submission,
+  sourceId: string,
+  spans: Span[],
+): Promise<VerdictRow> {
+  const approved = await must(() =>
+    db
+      .from("submissions")
+      .select("verdict, library_clips(source_video_id, start_s, end_s)")
+      .eq("campaign_id", submission.campaign_id)
+      .eq("clipper_id", submission.clipper_id)
+      .in("status", ["approved", "posted"])
+      .neq("id", submission.id),
+  );
+  const same = approved.some(({ verdict, library_clips: clip }) => {
+    const match = parseVerdict(verdict).find((row) => row.match)?.match;
+    if (match) return match.source_video_id === sourceId && sameness(match.spans, spans) > MAX_SAME;
+    // A post that was never reviewed (demo data): the library clip it started from.
+    if (clip?.source_video_id !== sourceId || clip.start_s === null || clip.end_s === null) {
+      return false;
+    }
+    return sameness([[Number(clip.start_s), Number(clip.end_s)]], spans) > MAX_SAME;
+  });
+  return {
+    rule: "duplicate",
+    pass: !same,
+    detail: same
+      ? "Ai deja un clip aprobat din același moment. Alege altă parte din filmare."
+      : "Nu ai alt clip aprobat din același moment.",
+  };
+}
+
+/**
+ * The job failed, usually because the network was down for too long. A clip never
+ * waits without an answer: a person checks it.
+ */
+export async function sendToHuman(payload: Json): Promise<void> {
+  const { submission_id: id } = submissionPayload.parse(payload);
+  const verdict = parseVerdict(null);
+  await write(
+    () =>
+      db
+        .from("submissions")
+        .update({ ...decide(verdict), verdict })
+        .eq("id", id)
+        .in("status", ["uploaded", "reviewing"]),
+    Infinity,
+  );
+}
