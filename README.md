@@ -70,15 +70,22 @@ npm run dev
 
 Open http://localhost:3000. Before a merge slot: `npm run typecheck`, `npm run lint`, `npm run build`.
 
-## 4. The worker (from phase P1)
+## 4. The worker
 
-It does not exist yet. Petru builds it in `worker/index.ts`; it runs on his laptop and needs ffmpeg. Plain Node does not read `.env.local`, so start it with:
+Cuts the clips. It runs on Petru's laptop, not on Hostinger:
 
 ```powershell
-npx tsx --env-file=.env.local worker/index.ts
+npm run worker
 ```
 
-**Claude runs on the local subscription, not on an API key** (decided 12 December, replaces the API call described in PRD 02). `askJson` in `lib/ai/llm.ts` keeps its signature, but starts Claude Code in print mode, with the prompt on stdin:
+- Needs ffmpeg in PATH, `OPENAI_API_KEY` and the service role key in `.env.local`, and Claude Code signed in (`claude` once in a terminal).
+- **Run only one.** It takes back every job left `running`, so a second worker would repeat the work of the first. Stopping it at any moment is safe: the next start continues with the clips that are not finished.
+- It handles `transcribe` and `auto_clip`. Other job types stay `queued` until their phase is built.
+- Sources are at most 50 MB (the file limit of the Supabase free plan), at least 15 seconds, with speech.
+- Finished clips are in the public bucket `clips`: `{campaign_id}/{clip_id}/clean.mp4`, `captioned.mp4`, `thumbnail.jpg`. The last four sources stay cached in the temp folder `clipescu-sources`.
+- New clips wait for approval with status `ready`. A `draft` campaign moves to `library_review`; a live one stays live.
+
+**Claude runs on the local subscription, not on an API key** (decided 12 December, replaces the API call described in PRD 02). `askJson` in `lib/ai/llm.ts` starts Claude Code in print mode, with the prompt on stdin, roughly:
 
 ```powershell
 claude -p --output-format json --json-schema "SCHEMA" --model claude-sonnet-5-5 --tools "" --strict-mcp-config --no-session-persistence

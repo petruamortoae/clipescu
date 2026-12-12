@@ -1,0 +1,94 @@
+import { createWriteStream } from "node:fs";
+import { mkdir, readdir, readFile, rename, rm, stat, utimes } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream } from "node:stream/web";
+import { JobError } from "@/lib/ai/errors";
+import { db } from "./db";
+
+// Source videos stay on disk between jobs: transcribe, auto_clip and every live
+// prompt clip need the same file, and the prompt clip has 25 seconds in total.
+const CACHE = path.join(os.tmpdir(), "clipescu-sources");
+const CACHED_SOURCES = 4;
+
+async function exists(file: string): Promise<boolean> {
+  return stat(file).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** Local path of a source video. Downloads it when it is not cached yet. */
+export async function getSource(source: { id: string; storage_path: string }): Promise<string> {
+  await mkdir(CACHE, { recursive: true });
+  const file = path.join(CACHE, `${source.id}${path.extname(source.storage_path).toLowerCase()}`);
+  if (await exists(file)) {
+    const now = new Date();
+    await utimes(file, now, now);
+    return file;
+  }
+
+  const partial = `${file}.part`;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await download(source.storage_path, partial);
+      break;
+    } catch (error) {
+      if (error instanceof JobError) throw error;
+      if (attempt === 3) {
+        throw new JobError("Nu am putut descărca filmarea. Verifică internetul laptopului cu workerul.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+    }
+  }
+  await rename(partial, file);
+  await pruneCache();
+  return file;
+}
+
+async function download(storagePath: string, target: string): Promise<void> {
+  const { data, error } = await db.storage.from("sources").createSignedUrl(storagePath, 3600);
+  if (error) {
+    if (/not.?found/i.test(error.message)) {
+      throw new JobError("Nu găsesc fișierul video încărcat. Încarcă-l din nou.");
+    }
+    throw error;
+  }
+  const response = await fetch(data.signedUrl);
+  if (!response.ok || !response.body) {
+    throw new Error(`Download of the source failed (${response.status})`);
+  }
+  await pipeline(
+    Readable.fromWeb(response.body as ReadableStream<Uint8Array>),
+    createWriteStream(target),
+  );
+}
+
+async function pruneCache() {
+  const files = await Promise.all(
+    (await readdir(CACHE)).map(async (name) => {
+      const file = path.join(CACHE, name);
+      return { file, used: (await stat(file)).mtimeMs };
+    }),
+  );
+  files.sort((a, b) => b.used - a.used);
+  for (const { file } of files.slice(CACHED_SOURCES)) await rm(file, { force: true });
+}
+
+const TYPES: Record<string, string> = { ".mp4": "video/mp4", ".jpg": "image/jpeg" };
+
+/** Uploads to the public bucket `clips`. Retries, because the event runs on a hotspot. */
+export async function uploadClipFile(file: string, storagePath: string): Promise<void> {
+  const body = await readFile(file);
+  for (let attempt = 1; ; attempt++) {
+    const { error } = await db.storage.from("clips").upload(storagePath, body, {
+      contentType: TYPES[path.extname(file)],
+      upsert: true,
+    });
+    if (!error) return;
+    if (attempt === 3) throw new Error(`Upload of ${storagePath} failed: ${error.message}`);
+    await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+  }
+}

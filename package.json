@@ -9,9 +9,11 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "seed:passwords": "tsx --env-file=.env.local supabase/set-seed-passwords.ts",
-    "types": "supabase gen types typescript --linked --schema public > types/database.ts"
+    "types": "supabase gen types typescript --linked --schema public > types/database.ts",
+    "worker": "tsx --env-file=.env.local worker/index.ts"
   },
   "dependencies": {
+    "@expo-google-fonts/outfit": "^0.4.3",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "canvas-confetti": "^1.9.4",
