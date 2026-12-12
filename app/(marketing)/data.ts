@@ -3,7 +3,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getCampaigns, getMyMemberships, getViewer } from "../(clipper)/campanii/data";
-import { leaderboardAwards, standings } from "../clasament/[code]/data";
+import { standings } from "../clasament/[code]/data";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -40,19 +40,16 @@ export async function landingData() {
   const live = campaigns ?? [];
   const featured = live.find((c) => c.code === "NOVA1") ?? live.find((c) => !c.requires_approval) ?? live.at(0);
   const cards = featured ? [featured, ...live.filter((c) => c.id !== featured.id)].slice(0, 3) : [];
-  const [initial, memberships] = await Promise.all([
-    featured ? standings(db, featured.id).catch(() => null) : null,
+  const [standing, memberships] = await Promise.all([
+    Promise.all(cards.map((c) => standings(db, c.id).catch(() => null))),
     getMyMemberships(db, viewer, cards).catch(() => ({} as Record<string, string>)),
   ]);
 
-  const awards = initial?.length
-    ? await leaderboardAwards(db, initial.map((row) => row.clipper_id)).catch(() => null)
-    : null;
-
   return {
     numbers: { active: campaigns?.length ?? null, clippers, views },
-    cards, featured, initial, memberships, awards,
-    canParticipate: !viewer || viewer.role === "clipper",
+    cards, featured, memberships,
+    /** Standings by campaign, null when they could not be read. */
+    boards: Object.fromEntries(cards.map((c, i) => [c.id, standing[i]])),
     rewards: rewards.data?.filter((item) => !item.company_id || live.some((c) => c.company_id === item.company_id)) ?? [],
   };
 }

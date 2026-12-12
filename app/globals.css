@@ -257,3 +257,88 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Landing page (docs/Landing-Page).
+ * ------------------------------------------------------------------------- */
+@theme {
+  --color-pink: #ff84f8;
+  --color-ice: #e9ffb5;
+}
+@layer components {
+  .hero-title {
+    font-size: clamp(2.4rem, min(13vw, 8svh), 5rem);
+    word-spacing: 0.04em;
+  }
+  /* From here on each sentence fits on one line. */
+  @media (width >= 40rem) {
+    .hero-title {
+      font-size: min(8.6vw, 14svh, 10rem);
+      /* The comma under ș must not touch the text below. */
+      margin-bottom: 0.12em;
+    }
+  }
+  @media (width >= 40rem) and (height <= 30rem) {
+    .hero-title {
+      font-size: min(8.6vw, 12svh);
+    }
+  }
+  /* Ticket with a notch on each side, a tear line and a bar code. */
+  .ticket {
+    mask-image:
+      radial-gradient(circle at 0 50%, transparent 10px, #000 11px),
+      radial-gradient(circle at 100% 50%, transparent 10px, #000 11px);
+    mask-composite: intersect;
+  }
+  .ticket::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    right: 25%;
+    border-left: 1.5px dashed;
+  }
+  .ticket::after {
+    content: "";
+    position: absolute;
+    inset-block: 20%;
+    right: 7%;
+    width: 12%;
+    background: repeating-linear-gradient(
+      90deg,
+      currentColor 0 3px, transparent 3px 6px, currentColor 6px 7px, transparent 7px 10px,
+      currentColor 10px 12px, transparent 12px 13px, currentColor 13px 18px, transparent 18px 22px
+    );
+  }
+  .starburst {
+    clip-path: polygon(
+      50% 0, 58% 19%, 76% 3%, 73% 26%, 97% 17%, 82% 37%, 100% 45%, 83% 54%, 99% 73%, 76% 67%, 82% 95%, 61% 79%,
+      51% 100%, 44% 80%, 26% 97%, 28% 74%, 5% 84%, 17% 62%, 0 56%, 17% 44%, 1% 27%, 26% 29%, 21% 5%, 39% 20%
+    );
+  }
+  .views-slider {
+    display: block;
+    width: 100%;
+    height: 2.25rem;
+    appearance: none;
+    cursor: pointer;
+    background: linear-gradient(90deg, var(--color-primary) var(--progress), var(--color-border) var(--progress))
+      center / 100% 6px no-repeat;
+  }
+  .views-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    border: 4px solid var(--color-bg);
+    border-radius: 50%;
+    background: var(--color-pink);
+    box-shadow: 0 0 0 2px var(--color-pink);
+  }
+  .views-slider::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border: 4px solid var(--color-bg);
+    border-radius: 50%;
+    background: var(--color-pink);
+    box-shadow: 0 0 0 2px var(--color-pink);
+  }
+}

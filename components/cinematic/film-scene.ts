@@ -6,6 +6,7 @@ import {
   CROP_H,
   CROP_W,
   MAX_CUTS,
+  PERFORMERS,
   STRIP_FRAGMENT,
   STRIP_H,
   STRIP_VERTEX,
@@ -37,10 +38,14 @@ type Clip = {
 
 export type FilmSceneOptions = {
   canvas: HTMLCanvasElement;
+  performers: THREE.Texture;
   reducedMotion: boolean;
   onCut: (total: number) => void;
   onContextLost: () => void;
 };
+
+/** Artwork of the people in the film. Wait for it: without it the frames are empty. */
+export const loadPerformers = () => new THREE.TextureLoader().loadAsync(PERFORMERS.src);
 
 const clamp = THREE.MathUtils.clamp;
 const easeOut = (t: number) => 1 - Math.pow(1 - clamp(t, 0, 1), 4);
@@ -53,6 +58,7 @@ export class FilmScene {
   private curve: THREE.CatmullRomCurve3;
   private length: number;
   private time = { value: 4 };
+  private performers: { value: THREE.Texture };
   private clips: Clip[] = [];
   private cuts = Array.from({ length: MAX_CUTS }, () => new THREE.Vector2(0, 0));
   private nextCut = 0;
@@ -73,10 +79,15 @@ export class FilmScene {
   private cameraZ = 12.5;
 
   constructor(private options: FilmSceneOptions) {
-    const { canvas } = options;
+    const { canvas, performers } = options;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setClearColor(0x000000, 0);
     canvas.addEventListener("webglcontextlost", this.handleContextLost);
+
+    performers.generateMipmaps = true;
+    performers.minFilter = THREE.LinearMipmapLinearFilter;
+    performers.anisotropy = 4;
+    this.performers = { value: performers };
 
     // Comes in from the dark on the left, passes close to the camera and
     // rolls away to the right.
@@ -100,6 +111,7 @@ export class FilmScene {
         side: THREE.DoubleSide,
         uniforms: {
           uTime: this.time,
+          uPerformers: this.performers,
           // Far from zero, so scrubbing back never reaches negative frames.
           uScroll: { value: CELL_W * 300 },
           uPointerS: { value: this.targetS },
@@ -220,6 +232,7 @@ export class FilmScene {
         transparent: true,
         uniforms: {
           uTime: this.time,
+          uPerformers: this.performers,
           uCell: { value: cell },
           uCenter: { value: x - (cell + 0.5) * CELL_W },
           uFlash: { value: 1 },
@@ -409,6 +422,7 @@ export class FilmScene {
     for (const clip of [...this.clips]) this.removeClip(clip);
     this.strip.geometry.dispose();
     this.strip.material.dispose();
+    this.performers.value.dispose();
     this.renderer.dispose();
   }
 }

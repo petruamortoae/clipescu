@@ -12,10 +12,19 @@ export const MAX_CUTS = 8;
 const FRAME_W = CELL_W - 0.16;
 const f = (n: number) => n.toFixed(4);
 
+/**
+ * Performers and crowd, cut out of our own artwork (docs/Landing-Page). Alpha is
+ * the outline, grey is the light on the face. Three square figures on top, the
+ * crowd in one strip below.
+ */
+export const PERFORMERS = { src: "/landing/performers.webp", width: 1920, height: 1088, figure: 640 };
+const CROWD_H = PERFORMERS.height - PERFORMERS.figure;
+
 // Shared by the strip and the clips, so a clip shows exactly the picture that
-// was inside the crop window. Everything is drawn here: no photos, no rights.
+// was inside the crop window.
 const ART = /* glsl */ `
   uniform float uTime;
+  uniform sampler2D uPerformers;
   const vec3 LIME = vec3(0.565, 1.0, 0.047);
   const vec3 VIOLET = vec3(0.30, 0.15, 1.0);
   const vec3 RED = vec3(1.0, 0.10, 0.13);
@@ -23,12 +32,6 @@ const ART = /* glsl */ `
 
   float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
   float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float capsule(vec2 p, vec2 a, vec2 b, float r) {
-    vec2 pa = p - a, ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    return length(pa - ba * h) - r;
-  }
-  float solid(float d, float soft) { return 1.0 - smoothstep(-soft, soft, d); }
 
   // Light cone from a lamp at the top edge.
   float beam(vec2 p, vec2 lamp, float angle, float spread) {
@@ -40,87 +43,56 @@ const ART = /* glsl */ `
     return step(0.0, along) * (1.0 - smoothstep(0.0, w, across)) * exp(-along * 0.95);
   }
 
-  // Heads and raised hands along the bottom edge.
-  float crowd(vec2 p, float seed, float level, float size) {
-    float id = floor(p.x / size);
-    float m = 0.0;
-    for (int i = -1; i <= 1; i++) {
-      float k = id + float(i);
-      float r = hash(k + seed);
-      float bob = 0.012 * sin(uTime * (2.2 + r) + r * 6.28);
-      vec2 c = vec2((k + 0.5) * size, level + r * size * 0.55 + bob);
-      m = max(m, solid(length(p - c) - size * 0.36, 0.008));
-      m = max(m, solid(capsule(p, c - vec2(0.0, size * 0.75), c - vec2(0.0, size * 2.4), size * 0.5), 0.008));
-      if (r > 0.72) {
-        m = max(m, solid(capsule(p, c, c + vec2(size * (r - 0.86) * 2.0, size * 1.5), size * 0.11), 0.007));
-      }
-    }
-    return m;
+  // One texel block of the atlas. Gradients come from the caller: the frames
+  // jump at their borders and would pick the wrong mip there.
+  vec4 performers(vec2 uv, vec2 dx, vec2 dy) {
+    return textureGrad(uPerformers, uv, dx, dy);
   }
 
-  float limb(vec2 p, vec2 a, vec2 b, float ra, float rb) {
-    vec2 pa = p - a, ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    return length(pa - ba * h) - mix(ra, rb, h);
-  }
-  // Smooth union: joints melt together like cloth instead of sticks.
-  float blend(float a, float b, float k) {
-    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-    return mix(b, a, h) - k * h * (1.0 - h);
-  }
-
-  // Signed distance to the artist. Every other one wears a cap.
-  float singer(vec2 p, float seed, float s) {
-    p /= s;
-    if (hash(seed + 9.1) > 0.5) p.x = -p.x;
-    float sway = sin(uTime * 1.3 + seed);
-    p.x += 0.03 * sway * smoothstep(-0.5, 0.6, p.y);
-    vec2 head = vec2(0.012, 0.475 + 0.006 * sin(uTime * 2.6 + seed));
-
-    float body = limb(p, vec2(0.0, 0.27), vec2(0.012, 0.03), 0.088, 0.066);
-    body = blend(body, capsule(p, vec2(-0.082, 0.312), vec2(0.082, 0.312), 0.034), 0.05);
-    body = blend(body, capsule(p, vec2(0.004, 0.40), vec2(0.0, 0.33), 0.026), 0.035);
-    // Open jacket, wide stance.
-    body = blend(body, limb(p, vec2(-0.055, 0.2), vec2(-0.098, -0.03), 0.05, 0.034), 0.03);
-    body = blend(body, limb(p, vec2(0.06, 0.2), vec2(0.108, -0.02), 0.05, 0.032), 0.03);
-    body = blend(body, limb(p, vec2(-0.03, -0.01), vec2(-0.085, -0.31), 0.064, 0.044), 0.03);
-    body = blend(body, limb(p, vec2(-0.085, -0.31), vec2(-0.125, -0.7), 0.044, 0.036), 0.02);
-    body = blend(body, limb(p, vec2(0.045, -0.01), vec2(0.125, -0.30), 0.062, 0.043), 0.03);
-    body = blend(body, limb(p, vec2(0.125, -0.30), vec2(0.135, -0.7), 0.043, 0.036), 0.02);
-
-    // Microphone arm.
-    body = blend(body, limb(p, vec2(0.098, 0.305), vec2(0.192, 0.212), 0.037, 0.029), 0.03);
-    body = blend(body, limb(p, vec2(0.192, 0.212), vec2(0.098, 0.395), 0.029, 0.021), 0.02);
-    float mic = min(length(p - vec2(0.077, 0.438)) - 0.021, capsule(p, vec2(0.085, 0.42), vec2(0.112, 0.355), 0.011));
-    // The other arm conducts the crowd.
-    vec2 hand = vec2(-0.215 + 0.05 * sway, 0.625);
-    body = blend(body, limb(p, vec2(-0.098, 0.31), vec2(-0.19, 0.425), 0.037, 0.028), 0.03);
-    body = blend(body, limb(p, vec2(-0.19, 0.425), hand, 0.028, 0.018), 0.02);
-    body = blend(body, limb(p, hand, hand + vec2(0.012, 0.045), 0.02, 0.008), 0.015);
-
-    vec2 q = p - head;
-    float face = blend(length(q * vec2(1.16, 1.0)) - 0.066, length(q - vec2(0.012, -0.034)) - 0.04, 0.02);
-    if (hash(seed + 2.3) > 0.5) {
-      face = min(face, capsule(q, vec2(-0.01, 0.042), vec2(0.012, 0.042), 0.047));
-      face = min(face, capsule(q, vec2(0.03, 0.034), vec2(0.112, 0.022), 0.009));
-    } else {
-      // Long hair, always a beat behind the body.
-      float lag = 0.03 * sin(uTime * 1.3 + seed - 0.7);
-      face = blend(face, limb(q, vec2(-0.012, 0.022), vec2(-0.052, -0.05), 0.073, 0.05), 0.02);
-      face = blend(face, limb(q, vec2(-0.052, -0.05), vec2(-0.095 - lag, -0.20), 0.05, 0.014), 0.03);
-    }
-    return min(min(body, face), mic) * s;
+  // The crowd stands on y = 0. Its picture mirrors at the ends, so it never stops.
+  float crowd(vec2 p, vec2 dx, vec2 dy, float seed, float height) {
+    const vec2 size = vec2(${f(PERFORMERS.width / PERFORMERS.height)}, ${f(CROWD_H / PERFORMERS.height)});
+    float scale = size.y / height;
+    p.y -= height * (0.022 * sin(uTime * 2.3 + seed + p.x * 5.0) + 0.016 * sin(uTime * 3.1 + p.x * 13.0 + seed));
+    float x = abs(fract(p.x * scale / size.x * 0.5 + hash(seed)) * 2.0 - 1.0);
+    float y = p.y * scale;
+    vec2 k = vec2(scale / size.x, scale);
+    float a = performers(vec2(x, clamp(y, 0.004, size.y - 0.006)), dx * k, dy * k).a;
+    return a * step(y, size.y - 0.006);
   }
 
-  // Black figure with light catching its outline.
-  vec3 figure(vec3 col, float d, vec3 rim) {
-    col *= 1.0 - 0.985 * solid(d, 0.004);
-    float line = smoothstep(-0.016, -0.002, d) * (1.0 - smoothstep(-0.002, 0.004, d));
-    return col + rim * line * 0.55;
+  // A performer standing on y = 0, s tall. Returns light on the face, outline
+  // and a soft outline that tells how close the edge is.
+  vec3 singer(vec2 p, vec2 dx, vec2 dy, float seed, float s) {
+    // Two of the three were painted closer to the bottom edge: bring them up to size.
+    float who = floor(hash(seed * 0.73 + 2.3) * 2.999);
+    s *= who < 0.5 ? 1.0 : (who < 1.5 ? 1.28 : 1.08);
+    vec2 q = p / s;
+    // The body moves from the hips and breathes with the song.
+    float sway = sin(uTime * 1.15 + seed);
+    q.x += (0.022 * sway + 0.007 * sin(uTime * 2.6 + seed * 1.7)) * smoothstep(0.0, 0.9, q.y);
+    q.y -= 0.008 * sin(uTime * 2.3 + seed) * smoothstep(0.1, 0.8, q.y);
+    if (hash(seed + 9.1) > 0.5) q.x = -q.x;
+    vec2 size = vec2(${f(PERFORMERS.figure / PERFORMERS.width)}, ${f(PERFORMERS.figure / PERFORMERS.height)});
+    vec2 cell = clamp(vec2(q.x + 0.5, q.y), 0.004, 0.996);
+    vec2 uv = vec2((who + cell.x) * size.x, 1.0 - size.y + cell.y * size.y);
+    vec2 k = size / s;
+    vec4 t = performers(uv, dx * k, dy * k);
+    float inside = step(abs(q.x), 0.496) * step(q.y, 0.996);
+    float soft = performers(uv, vec2(0.012, 0.0), vec2(0.0, 0.021)).a;
+    return vec3(t.r, t.a * inside, soft);
+  }
+
+  // Dark figure: a little stage light on the face, a bright line on the outline.
+  vec3 figure(vec3 col, vec3 who, vec3 key, vec3 rim) {
+    float face = who.x * who.x;
+    vec3 body = mix(key, rim, 0.55) * face * 0.62 + rim * pow(who.x, 5.0) * 0.5;
+    body += rim * pow(clamp(1.0 - who.z, 0.0, 1.0), 1.6) * 0.75;
+    return mix(col, body, who.y);
   }
 
   // One frame of film. uv is 0..1 inside the picture, aspect is width / height.
-  vec3 picture(float cell, vec2 uv, float aspect) {
+  vec3 picture(float cell, vec2 uv, float aspect, vec2 dx, vec2 dy) {
     float r = hash(cell * 1.37 + 3.1);
     // Neighbouring frames never use the same shot.
     float kind = mod(cell, 3.0);
@@ -138,8 +110,9 @@ const ART = /* glsl */ `
         col += beam(p, vec2((fi - 2.5) * 0.27, 1.04), swing, 0.10) * mix(a, b, mod(fi, 2.0)) * 0.9;
       }
       col += b * 0.5 * exp(-length((p - vec2(side * 0.5, 0.36)) * vec2(1.0, 1.5)) * 4.2);
-      col = figure(col, singer(p - vec2(side * 0.5, 0.40), cell, 0.56), b);
-      col *= 1.0 - 0.97 * crowd(p, cell * 3.0, 0.03, 0.105);
+      col = figure(col, singer(p - vec2(side * 0.5, -0.04), dx, dy, cell, 0.90), a, b);
+      col *= 1.0 - 0.6 * crowd(p - vec2(0.0, 0.07), dx, dy, cell * 5.0, 0.26);
+      col *= 1.0 - 0.97 * crowd(p, dx, dy, cell * 3.0, 0.34);
     } else if (kind < 1.5) {
       // Close shot: the artist against one big light.
       vec2 c = vec2(side * 0.35, 0.62);
@@ -147,7 +120,7 @@ const ART = /* glsl */ `
       float pulse = 0.93 + 0.07 * sin(uTime * 2.4 + cell);
       col += b * (1.0 - smoothstep(0.40 * pulse, 0.46 * pulse, d));
       col += a * 0.8 * exp(-d * 2.3);
-      col = figure(col, singer(p - vec2(side * 0.35, 0.16), cell, 1.15), b);
+      col = figure(col, singer(p - vec2(side * 0.35, -0.16), dx, dy, cell, 1.22), a, b);
     } else {
       // Reverse shot: thousands of phone lights.
       col += a * 0.5 * exp(-abs(uv.y - 0.72) * 5.0);
@@ -161,7 +134,8 @@ const ART = /* glsl */ `
         float light = 1.0 - smoothstep(0.0, 0.24, length(fract(g) - 0.5 - o));
         col += light * step(0.45, h) * tw * mix(b, vec3(1.0), 0.4) * (1.0 - smoothstep(0.15, 0.95, uv.y));
       }
-      col *= 1.0 - 0.97 * crowd(p, cell * 5.0, 0.07, 0.17);
+      col *= 1.0 - 0.7 * crowd(p - vec2(0.0, 0.1), dx, dy, cell * 7.0, 0.42);
+      col *= 1.0 - 0.97 * crowd(p, dx, dy, cell * 5.0, 0.62);
     }
 
     float grain = hash2(floor(uv * vec2(420.0 * aspect, 420.0)) + floor(uTime * 14.0));
@@ -228,10 +202,13 @@ export const STRIP_FRAGMENT = /* glsl */ `
     float cx = fract(x / ${f(CELL_W)}) * ${f(CELL_W)} - ${f(CELL_W / 2)};
     float frame = box(vec2(cx, y), vec2(${f(FRAME_W / 2)}, ${f(CROP_H / 2)}), 0.07);
 
+    // Size of one pixel in picture units, the same on both sides of a frame border.
+    vec2 at = vec2(x, y) / ${f(CROP_H)};
+    vec2 dx = dFdx(at), dy = dFdy(at);
     vec3 col = vec3(0.004, 0.004, 0.007);
     if (frame < 0.0) {
       vec2 uv = vec2(cx / ${f(FRAME_W)} + 0.5, y / ${f(CROP_H)} + 0.5);
-      col = picture(cell, uv, ${f(FRAME_W / CROP_H)});
+      col = picture(cell, uv, ${f(FRAME_W / CROP_H)}, dx, dy);
     }
 
     // Crop window: around it the film goes dark and grey.
@@ -273,7 +250,7 @@ export const CLIP_FRAGMENT = /* glsl */ `
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.12;
     if (d > 0.0) discard;
     vec2 uv = vec2((uCenter + p.x) / ${f(FRAME_W)} + 0.5, vUv.y);
-    vec3 col = picture(uCell, uv, ${f(FRAME_W / CROP_H)});
+    vec3 col = picture(uCell, uv, ${f(FRAME_W / CROP_H)}, dFdx(p) / ${f(CROP_H)}, dFdy(p) / ${f(CROP_H)});
     col = mix(col, LIME, smoothstep(-0.045, -0.03, d));
     col = mix(col, vec3(1.0), uFlash);
     gl_FragColor = vec4(col, uOpacity);

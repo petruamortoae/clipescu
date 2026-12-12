@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Clipescu. Taie clipul. Vin banii. Clipuri plătite cu artiștii tăi.";
+export const alt = "Clipescu. Fă clipuri cu artiști. Câștigă din vizualizări.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -56,12 +56,14 @@ export default async function OpenGraphImage() {
         </svg>
         Clipescu
       </div>
-      <div style={{ display: "flex", flexDirection: "column", marginTop: 86, fontSize: 112, lineHeight: 1.03, letterSpacing: "-5px" }}>
-        <span>Taie clipul.</span>
-        <span style={{ color: lime }}>Vin banii.</span>
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 56, fontSize: 88, lineHeight: 1.03, letterSpacing: "-5px" }}>
+        <span>Fă clipuri</span>
+        <span>cu artiști.</span>
+        <span style={{ color: lime }}>Câștigă din</span>
+        <span style={{ color: lime }}>vizualizări.</span>
       </div>
-      <div style={{ display: "flex", marginTop: 72, fontSize: 30, letterSpacing: "-1px" }}>
-        Clipuri cu artiștii tăi. Bani și bilete.
+      <div style={{ display: "flex", marginTop: 36, fontSize: 30, letterSpacing: "-1px" }}>
+        Pe TikTok, Reels și Shorts.
       </div>
     </div>,
     {

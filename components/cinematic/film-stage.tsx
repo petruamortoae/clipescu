@@ -12,7 +12,8 @@ const DRAG_THRESHOLD = 6;
 function cutMessage(total: number) {
   if (total === 1) return "Ai ochi. Mai taie unul.";
   if (total < 5) return `${total} clipuri tăiate`;
-  return total < 20 ? `${total} clipuri. Ești angajat.` : `${total} de clipuri. Ești angajat.`;
+  const de = total % 100 >= 20 || total % 100 === 0 ? "de " : "";
+  return `${total} ${de}clipuri. Ești angajat.`;
 }
 
 type Drag = { start: number; last: number; time: number; moved: boolean };
@@ -56,11 +57,13 @@ export function FilmStage({ children, className }: { children: ReactNode; classN
 
     // Three.js loads after the text is on screen, so it never delays the page.
     import("./film-scene")
-      .then(({ FilmScene }) => {
-        if (disposed) return;
+      .then(async ({ FilmScene, loadPerformers }) => {
+        const performers = await loadPerformers();
+        if (disposed) return performers.dispose();
         const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         scene = new FilmScene({
           canvas,
+          performers,
           reducedMotion,
           onCut: setTotal,
           onContextLost: () => setReady(false),
@@ -158,7 +161,7 @@ export function FilmStage({ children, className }: { children: ReactNode; classN
       <div aria-hidden className="film-vignette" />
       {children}
       {ready && (
-        <div className="absolute inset-x-4 top-20 z-10 flex items-center gap-3 sm:inset-x-8 sm:top-24">
+        <div className="absolute inset-x-4 top-20 z-10 flex items-center gap-3 sm:inset-x-8 sm:top-24 [@media(max-height:30rem)]:justify-end">
           <Button variant="glass" size="sm" onClick={() => sceneRef.current?.cut()}>
             <Scissors aria-hidden />
             Taie un clip
