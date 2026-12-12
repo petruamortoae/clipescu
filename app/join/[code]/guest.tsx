@@ -149,6 +149,10 @@ export function Guest({ campaign, clips, identity, joined, posted, initial }: Pr
             </Button>
           </form>
         </Card>
+      ) : !clip && campaign.allows_original ? (
+        <EmptyState icon={Film} title="Campania primește clipuri filmate de tine."
+          description="Ești înscris. Ca să trimiți propriul videoclip cu piesa campaniei, creează-ți un cont de clipper."
+          action={<Button asChild><Link href="/inregistrare">Creează cont</Link></Button>} />
       ) : !clip ? (
         <EmptyState icon={Film} title="Biblioteca se pregătește."
           description="Ești înscris. Primul clip aprobat va apărea aici automat."

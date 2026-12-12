@@ -14,7 +14,7 @@ const campaignCode = z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
 export async function publicCampaign(db: Client, raw: string) {
   const input = campaignCode.safeParse(raw);
   if (!input.success) notFound();
-  const result = await db.from("campaigns").select("id, code, title, status, requires_approval")
+  const result = await db.from("campaigns").select("id, code, title, status, requires_approval, allows_original")
     .eq("code", input.data.toUpperCase()).in("status", ["live", "ended"]).maybeSingle();
   if (result.error) throw new Error("Nu am putut încărca această campanie.");
   if (!result.data) notFound();
