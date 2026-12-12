@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 const PAGES = [
   { path: "material", label: "Material" },
   { path: "biblioteca", label: "Bibliotecă" },
+  { path: "clipperi", label: "Clipperi" },
   { path: "scor", label: "Scor" },
 ];
 

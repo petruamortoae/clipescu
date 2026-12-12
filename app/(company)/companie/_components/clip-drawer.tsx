@@ -1,12 +1,7 @@
 "use client";
 
 import { Check, CircleHelp, X } from "lucide-react";
-import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
-} from "@/components/ui/dialog";
-import { toast } from "@/components/ui/toast";
 import { VideoCard } from "@/components/ui/video-card";
 import type { Usual } from "@/lib/analytics/aggregate";
 import { count, HOOKS, MOMENTS, percent, PLATFORMS, resultLabel } from "@/lib/analytics/labels";
@@ -14,6 +9,7 @@ import { RULE_LABELS } from "@/lib/review/rules";
 import { cn } from "@/lib/utils";
 import { loadClipDetail, type ClipDetail } from "../_lib/clip-detail";
 import { RetentionChart } from "./charts";
+import { DetailLink } from "./detail-drawer";
 
 const per1000 = (value: number) => count(value * 1000, 1);
 const share = (value: number) => percent(value, 1);
@@ -44,47 +40,16 @@ const SENTIMENT: Record<string, { label: string; variant: "ok" | "neutral" | "da
 
 /** A clip title that opens the clip's details from the right. */
 export function ClipLink({ id, title }: { id: string; title: string }) {
-  const [open, setOpen] = useState(false);
-  const [detail, setDetail] = useState<ClipDetail | null>(null);
-
-  async function show() {
-    setOpen(true);
-    if (detail) return;
-    const loaded = await loadClipDetail(id).catch(() => null);
-    if (loaded) setDetail(loaded);
-    else {
-      setOpen(false);
-      toast.error("Nu am putut deschide clipul. Încearcă din nou.");
-    }
-  }
-
   return (
-    <>
-      <button
-        type="button"
-        onClick={show}
-        className="line-clamp-2 min-h-11 text-left font-medium underline-offset-4 hover:underline"
-      >
-        {title}
-      </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="top-0 right-0 left-auto h-dvh max-h-dvh w-full max-w-xl translate-x-0 translate-y-0 gap-6 rounded-none">
-          <DialogHeader>
-            <DialogTitle className="text-xl">{title}</DialogTitle>
-            <DialogDescription>Comparat cu clipul obișnuit al artistului.</DialogDescription>
-          </DialogHeader>
-          {detail ? (
-            <Detail detail={detail} />
-          ) : (
-            <div role="status" className="flex flex-col gap-4">
-              <span className="sr-only">Se încarcă</span>
-              <div className="skeleton h-48 rounded-card" />
-              <div className="skeleton h-72 rounded-card" />
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+    <DetailLink
+      title={title}
+      description="Comparat cu clipul obișnuit al artistului."
+      load={() => loadClipDetail(id)}
+      failed="Nu am putut deschide clipul. Încearcă din nou."
+      className="line-clamp-2"
+    >
+      {(detail) => <Detail detail={detail} />}
+    </DetailLink>
   );
 }
 

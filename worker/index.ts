@@ -21,18 +21,25 @@ const handlers: Partial<Record<Enums<"job_type_t">, (payload: Json) => Promise<v
   analyze_comments: handleAnalyzeComments,
 };
 
-/** Takes the oldest queued job and marks it as running. */
+/** A clipper waits in front of the screen for these, so they go before the others. */
+const LIVE: Enums<"job_type_t">[] = ["prompt_clip", "review_submission"];
+
+/** Takes the oldest queued job, live ones first, and marks it as running. */
 async function claim(): Promise<Tables<"jobs"> | null> {
-  const types = Object.keys(handlers) as Enums<"job_type_t">[];
-  const [next] = await must(() =>
-    db
-      .from("jobs")
-      .select("id")
-      .eq("status", "queued")
-      .in("type", types)
-      .order("created_at")
-      .limit(1),
-  );
+  const oldest = (types: Enums<"job_type_t">[]) =>
+    must(() =>
+      db
+        .from("jobs")
+        .select("id")
+        .eq("status", "queued")
+        .in("type", types)
+        .order("created_at")
+        .limit(1),
+    );
+  const [next] = [
+    ...(await oldest(LIVE)),
+    ...(await oldest(Object.keys(handlers) as Enums<"job_type_t">[])),
+  ];
   if (!next) return null;
   // The status filter makes the claim atomic, if a second worker ever runs. One
   // attempt only: if the answer is lost, the job is taken back and claimed again.

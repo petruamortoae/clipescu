@@ -10,6 +10,7 @@ export type QueueItem = {
   id: string;
   campaign: string;
   clipper: string;
+  clipperId: string;
   platform: Enums<"platform_t">;
   caption: string | null;
   appealed: boolean;
@@ -53,6 +54,7 @@ export async function loadQueue(
     id: row.id,
     campaign: row.campaigns.title,
     clipper: names.get(row.clipper_id) ?? "Clipper",
+    clipperId: row.clipper_id,
     platform: row.platform,
     caption: row.caption,
     appealed: row.appealed,
