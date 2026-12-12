@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
+    "jury:accounts": "tsx --env-file=.env.local supabase/jury-accounts.ts",
     "seed:passwords": "tsx --env-file=.env.local supabase/set-seed-passwords.ts",
     "types": "supabase gen types typescript --linked --schema public > types/database.ts",
     "worker": "tsx --env-file=.env.local worker/index.ts"
