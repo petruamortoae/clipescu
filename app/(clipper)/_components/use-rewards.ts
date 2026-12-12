@@ -4,12 +4,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isTrophy, type TrophyCode } from "@/lib/achievements/catalogue";
 import { ACHIEVEMENT_MS, BONUS_MS } from "@/lib/motion/presets";
+import { levels } from "@/lib/points/rules";
 import { createClient } from "@/lib/supabase/client";
 import { listen } from "@/lib/supabase/listen";
 import type { Json } from "@/types/database";
 
 export type Reward =
   | { id: string; kind: "points"; source: string; points: number; label: string }
+  | { id: string; kind: "level"; level: string }
   | { id: string; kind: "achievement"; code: TrophyCode; tier: number; previous: number; share: number | null };
 
 /** Rewards asked for at once. More than these come when the first ones are seen. */
@@ -18,13 +20,14 @@ const BATCH = 20;
 type Row = { id: string; kind: string; payload: Json };
 function read({ id, kind, payload }: Row, shares: Map<string, number>): Reward | null {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
-  const { source, points, streak, mission, code, tier, previous_tier } = payload;
+  const { source, points, streak, mission, code, tier, previous_tier, level } = payload;
   if (kind === "points" && typeof points === "number" && typeof source === "string") {
     const label = source === "streak_bonus" ? `Bonus de serie, ziua ${streak}`
       : source === "mission" ? `Misiune · ${mission ?? "îndeplinită"}`
         : source === "impact_bonus" ? "Bonus de impact la finalul campaniei" : "Puncte acordate";
     return { id, kind, source, points, label };
   }
+  if (kind === "level_up" && levels.some(({ name }) => name === level)) return { id, kind: "level", level: String(level) };
   if (kind === "achievement" && typeof code === "string" && isTrophy(code) && typeof tier === "number" && tier >= 0 && tier <= 5) {
     return { id, kind, code, tier, previous: typeof previous_tier === "number" ? previous_tier : -1,
       share: shares.get(code + tier) ?? null };
@@ -39,14 +42,16 @@ const onVisibility = (change: () => void) => {
 
 /**
  * Section 25.4: every reward is a saved event. This plays the ones not seen yet, one after
- * another, and marks each as seen when it starts, so it plays once, also after a visit offline.
+ * another. Each is marked as seen right before it plays, so it plays once: not again after a
+ * reload, and not in a second tab.
  */
 export function useRewards(clipperId: string, initialPoints: number) {
   const router = useRouter();
   const [queue, setQueue] = useState<Reward[]>([]);
+  const [current, setCurrent] = useState<Reward | null>(null);
   const known = useRef(new Set<string>());
+  const claims = useRef(new Map<string, Promise<boolean>>());
   const visible = useSyncExternalStore(onVisibility, () => !document.hidden, () => true);
-  const current = visible ? queue.at(0) : undefined;
   const [points, setPoints] = useState(initialPoints);
   const [given, setGiven] = useState(initialPoints);
   if (given !== initialPoints) { setGiven(initialPoints); setPoints(initialPoints); }
@@ -57,7 +62,8 @@ export function useRewards(clipperId: string, initialPoints: number) {
     const db = createClient();
     async function load() {
       const { data } = await db.from("clipper_events").select("id, kind, payload").eq("clipper_id", clipperId)
-        .eq("seen", false).in("kind", ["points", "achievement"]).order("created_at").order("id").limit(BATCH);
+        .eq("seen", false).in("kind", ["points", "level_up", "achievement"])
+        .order("created_at").order("id").limit(BATCH);
       const unseen = data?.filter(({ id }) => !known.current.has(id)) ?? [];
       if (!active || !unseen.length) return;
       const rarity = unseen.some(({ kind }) => kind === "achievement") ? (await db.rpc("achievement_rarity")).data : null;
@@ -91,18 +97,33 @@ export function useRewards(clipperId: string, initialPoints: number) {
     };
   }, [clipperId]);
 
-  const next = useCallback(() => setQueue((items) => items.slice(1)), []);
-  const { id, kind } = current ?? {};
+  // Only the tab that changes `seen` plays the reward.
+  const head = visible && !current ? queue.at(0) : undefined;
   useEffect(() => {
-    if (!id) return;
-    const seen = createClient().from("clipper_events").update({ seen: true }).eq("id", id).then(() => {});
-    const timer = window.setTimeout(next, kind === "achievement" ? ACHIEVEMENT_MS : BONUS_MS);
-    return () => {
-      window.clearTimeout(timer);
-      // The page behind shows the new trophy or the claimed points.
-      void Promise.resolve(seen).then(() => router.refresh());
-    };
-  }, [id, kind, next, router]);
+    if (!head) return;
+    let active = true;
+    const claim = claims.current.get(head.id) ?? Promise.resolve(createClient().from("clipper_events")
+      .update({ seen: true }).eq("id", head.id).eq("seen", false).select("id"))
+      .then(({ data }) => data === null || data.length > 0);
+    claims.current.set(head.id, claim);
+    void claim.then((mine) => {
+      if (!active) return;
+      setQueue((items) => items.filter(({ id }) => id !== head.id));
+      if (mine) setCurrent(head);
+    });
+    return () => { active = false; };
+  }, [head]);
+
+  const next = useCallback(() => setCurrent(null), []);
+  useEffect(() => {
+    if (!current || !visible) return;
+    const timer = window.setTimeout(next, current.kind === "points" ? BONUS_MS : ACHIEVEMENT_MS);
+    return () => window.clearTimeout(timer);
+  }, [current, visible, next]);
+  // The page behind shows the new trophy or the claimed points.
+  useEffect(() => {
+    if (current) return () => router.refresh();
+  }, [current, router]);
 
   return { current, next, points };
 }

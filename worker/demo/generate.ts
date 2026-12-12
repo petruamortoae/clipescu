@@ -272,7 +272,9 @@ export async function cleanDemo(): Promise<void> {
     await write(() => db.from(table).delete().in("clipper_id", CLIPPERS));
   }
   await write(() =>
-    db.from("profiles").update({ streak_days: 0, streak_last_day: null, og_number: null }).in("id", CLIPPERS),
+    db.from("profiles").update({
+      streak_days: 0, streak_last_day: null, og_number: null, bio: null, avatar_url: null, featured_achievements: [],
+    }).in("id", CLIPPERS),
   );
   for (const table of ["campaign_members", "clipper_stats", "point_events"] as const) {
     await write(() =>
@@ -332,7 +334,7 @@ const PAST: Partial<Record<TrophyCode, number>>[] = [
   {},
 ];
 
-/** Stored trophies with dates in the past. Nothing is left to play at the next sign-in. */
+/** Stored trophies with dates in the past. */
 async function loadTrophies() {
   const counted = await must(() =>
     db.from("clipper_achievements").select("clipper_id, achievement_code, value, eligible").in("clipper_id", CLIPPERS),
@@ -353,7 +355,6 @@ async function loadTrophies() {
     }),
   );
   await write(() => db.from("clipper_achievements").upsert(trophies));
-  await write(() => db.from("clipper_events").delete().eq("kind", "achievement").in("clipper_id", CLIPPERS));
 }
 
 async function loadCampaign(persona: Persona) {
@@ -610,12 +611,12 @@ async function loadClippers() {
     joined_at: daysAgo((i + 1) / 8),
   }));
   await write(() => db.from("campaign_members").upsert([...members, ...applicants]));
-  await recomputeBatch(db, members);
+  await recomputeBatch(db, members, true);
   await claimMissions();
   const now = new Date();
   await settleDays(Array.from({ length: 10 }, (_, i) => dayString(now, i - 10)), { clippers: CLIPPERS, seen: true });
   // Everybody: the reset also took bonuses from other clippers and from other campaigns.
-  await recomputeBatch(db, await must(() => db.from("clipper_stats").select("clipper_id, campaign_id")));
+  await recomputeBatch(db, await must(() => db.from("clipper_stats").select("clipper_id, campaign_id")), true);
 
   await loadTrophies();
 

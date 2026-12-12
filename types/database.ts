@@ -1252,7 +1252,7 @@ export type Database = {
         }[]
       }
       save_achievements: {
-        Args: { p_rows: Json }
+        Args: { p_rows: Json; p_seen?: boolean }
         Returns: {
           clipper_id: string
           code: string
@@ -1261,7 +1261,7 @@ export type Database = {
         }[]
       }
       save_clipper_stats: {
-        Args: { p_levels: Json; p_rows: Json }
+        Args: { p_levels: Json; p_rows: Json; p_seen?: boolean }
         Returns: undefined
       }
     }

@@ -23,6 +23,12 @@
   --color-tier-legendar: #f5b93a;
   --color-tier-exclusiv: #e3c6ff; /* text and borders; the surface is .tier-exclusiv */
 
+  /* Level frames. */
+  --color-level-bronz: #c9814f;
+  --color-level-argint: #b9c2cc;
+  --color-level-aur: #f5b93a;
+  --color-level-platina: #8fe3f0;
+
   --radius-card: 16px;
   --radius-pill: 999px;
 

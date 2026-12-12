@@ -1,6 +1,7 @@
 import { every, rows, type Admin } from "../points/activity";
 import { isSuspicious } from "../score/results";
 import { createAdminClient } from "../supabase/admin";
+import { CATALOGUE, tierFor, type TrophyCode } from "./catalogue";
 import { trophyValues } from "./values";
 
 const JACKPOT_VIEWS = 777_777;
@@ -15,7 +16,7 @@ export type Unlocked = { clipper_id: string; code: string; tier: number; previou
  * Section 26: counts the trophies of these clippers again and returns the new tiers. Safe to
  * repeat: a tier is written and announced once, and nothing goes down.
  */
-export async function checkAchievements(clipperIds: string[], db: Admin = createAdminClient()): Promise<Unlocked[]> {
+export async function checkAchievements(clipperIds: string[], db: Admin = createAdminClient(), seen = false): Promise<Unlocked[]> {
   const ids = [...new Set(clipperIds)];
   if (!ids.length) return [];
   const [clips, finals, joined, jackpots, saved] = await Promise.all([
@@ -25,12 +26,14 @@ export async function checkAchievements(clipperIds: string[], db: Admin = create
       .order("captured_at", { ascending: false, nullsFirst: false, referencedTable: "submission_metrics" })
       .order("id", { referencedTable: "submission_metrics" }).limit(2, { referencedTable: "submission_metrics" })
       .order("id").range(from, to)),
-    db.from("clipper_stats").select("clipper_id, campaign_id, final_rank").in("clipper_id", ids).not("final_rank", "is", null),
+    db.from("clipper_stats").select("clipper_id, campaign_id, final_rank").in("clipper_id", ids).not("final_rank", "is", null)
+      // A place without an approved clip is not a result.
+      .gt("approved_clips", 0),
     db.from("campaign_members").select("clipper_id, campaign_id").in("clipper_id", ids).eq("status", "accepted")
       .order("joined_at").order("campaign_id"),
     db.from("submission_metrics").select("submission_id, submissions!inner(clipper_id)")
       .eq("views", JACKPOT_VIEWS).in("submissions.clipper_id", ids),
-    every((from, to) => db.from("clipper_achievements").select("clipper_id, achievement_code, value, eligible")
+    every((from, to) => db.from("clipper_achievements").select("clipper_id, achievement_code, value, tier, eligible")
       .in("clipper_id", ids).order("clipper_id").order("achievement_code").range(from, to)),
   ]);
   const hits = new Set(rows(jackpots).map((row) => row.submission_id));
@@ -54,11 +57,15 @@ export async function checkAchievements(clipperIds: string[], db: Admin = create
     });
     return Object.entries(values).flatMap(([code, { value, eligible }]) => {
       const before = stored.get(id + code);
-      const news = before ? value > before.value || (eligible && !before.eligible && code !== "og-clipper") : value > 0;
+      const { thresholds } = CATALOGUE[code as TrophyCode];
+      // Shares move at every tick and each write reaches every open leaderboard, so between two
+      // tiers the value is saved in steps of 10%.
+      const step = code === "da-mai-departe" && before && tierFor(value, thresholds) === before.tier ? before.value * 0.1 : 0;
+      const news = before ? value > before.value + step || (eligible && !before.eligible && code !== "og-clipper") : value > 0;
       return news ? [{ clipper_id: id, code, value, eligible }] : [];
     });
   });
   // Most simulator ticks end here, without a write.
   if (!changes.length) return [];
-  return rows(await db.rpc("save_achievements", { p_rows: changes }));
+  return rows(await db.rpc("save_achievements", { p_rows: changes, p_seen: seen }));
 }

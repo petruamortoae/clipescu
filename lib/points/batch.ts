@@ -49,7 +49,8 @@ async function readEvents(db: Admin, ids: string[], campaigns: string[]) {
 
 // One snapshot per participant. Two samples per clip keep the query size independent
 // of how many times the stage has ticked. Global streaks and levels include other campaigns.
-export async function recomputeBatch(db: Admin, changed: Pair[]) {
+// `seen` is for history: levels and trophies are saved, but do not play on the clipper's screen.
+export async function recomputeBatch(db: Admin, changed: Pair[], seen = false) {
   if (!changed.length) return;
   const pairs = new Map(changed.map((row) => [key(row), row]));
   const ids = [...new Set(changed.map((row) => row.clipper_id))];
@@ -122,9 +123,9 @@ export async function recomputeBatch(db: Admin, changed: Pair[]) {
   const [{ error }] = await Promise.all([
     db.rpc("save_clipper_stats", {
       p_rows: pending.map(({ stats }) => ({ ...stats, streak_days: activity.get(stats.clipper_id)!.streak.current })),
-      p_levels: [...levels],
+      p_levels: [...levels], p_seen: seen,
     }),
-    checkAchievements(ids, db),
+    checkAchievements(ids, db, seen),
   ]);
   if (error) throw error;
 }

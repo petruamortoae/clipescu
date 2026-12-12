@@ -12,6 +12,7 @@ import { TrophyArt } from "./trophy-art";
 
 const number = new Intl.NumberFormat("ro-RO");
 const day = new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Bucharest" });
+const shortDay = new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "short", timeZone: "Europe/Bucharest" });
 /** On a wide screen the five groups fill two rows of seven. */
 const GROUPS: { category: Category; span: string; columns: string }[] = [
   { category: "creativitate", span: "lg:col-span-3", columns: "lg:grid-cols-3" },
@@ -42,7 +43,7 @@ export function AchievementGrid({ trophies }: { trophies: Trophy[] }) {
 }
 
 function Slot({ trophy }: { trophy: Trophy }) {
-  const { code, title, tier, value, thresholds, eligible, entry } = trophy;
+  const { code, title, indicator, tier, value, thresholds, dates, eligible, entry } = trophy;
   const held = tier >= 0;
   const goal = tier < 5 ? thresholds[tier + 1] : null;
   return (
@@ -57,7 +58,9 @@ function Slot({ trophy }: { trophy: Trophy }) {
           <>
             <span className={cn("text-xs font-semibold", !held && "text-muted")} style={held ? { color: TIERS[tier].color } : undefined}>
               {held ? TIERS[tier].name : "Blocat"}
+              {dates[tier] && <time dateTime={dates[tier]} className="font-normal text-muted"> · {shortDay.format(new Date(dates[tier]))}</time>}
             </span>
+            <span className="line-clamp-3 text-xs leading-snug text-muted">{indicator}</span>
             <span className="mt-auto flex w-full flex-col gap-1 pt-1">
               {goal && <Progress value={(value / goal) * 100} aria-label={`Progres spre ${TIERS[tier + 1].name}`} className="h-1.5" />}
               <span className="text-xs text-muted tabular-nums">

@@ -11,7 +11,7 @@ import { toast } from "@/components/ui/toast";
 import { VideoCard } from "@/components/ui/video-card";
 import { listItem, verdictApproved, verdictRejected } from "@/lib/motion/presets";
 import { RULE_LABELS, type VerdictRow } from "@/lib/review/rules";
-import { ClipperLink } from "../_components/clipper-drawer";
+import { ClipperLink } from "../_components/clipper-link";
 import { useLiveRefresh } from "../_lib/use-live-refresh";
 import { resolveSubmission, type Decision } from "./actions";
 import type { QueueItem } from "./data";

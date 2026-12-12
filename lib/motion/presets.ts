@@ -254,6 +254,12 @@ export const barPulse: Variants = {
   pulse: { scale: [1, 1.06, 1], transition: { duration: 0.3 } },
 };
 
+/** The level card: the new level grows out of the old one. */
+export const levelCard: Variants = {
+  hidden: { opacity: 0, scale: 0.6 },
+  show: { opacity: 1, scale: 1, transition: { type: "spring", stiffness: 260, damping: 18 } },
+};
+
 /** Confetti for achievements and level up. Does nothing with reduced motion. */
 export async function celebrate({ colors = ["#c6ff3d", "#7c5cff", "#f5f5f7"], amount = 70 } = {}) {
   if (typeof window === "undefined") return;

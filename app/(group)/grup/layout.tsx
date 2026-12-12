@@ -12,6 +12,7 @@ export default async function GroupLayout({ children }: LayoutProps<"/grup">) {
         links={[
           { href: "/grup", label: "Panou" },
           { href: "/companie/analytics", label: "Analytics" },
+          { href: "/grup/clipperi", label: "Clipperi" },
           { href: "/grup/jobs", label: "Joburi" },
           { href: "/grup/demo", label: "Demo" },
         ]}

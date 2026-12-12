@@ -4,26 +4,24 @@ import { Check, Users, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
-import { AchievementRow } from "@/components/ui/achievement-row";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ClipperCard } from "@/components/ui/clipper-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
+import type { Clipper } from "@/lib/analytics/clippers";
 import { count, percent } from "@/lib/analytics/labels";
 import { listItem, MAX_ANIMATED_ITEMS } from "@/lib/motion/presets";
-import { ClipperLink } from "../../../_components/clipper-drawer";
-import type { ClipperSummary } from "../../../_lib/clippers";
 import { useLiveRefresh } from "../../../_lib/use-live-refresh";
 import { setMemberStatus, type MemberChange } from "./actions";
 
-export type Member = ClipperSummary & { requested: boolean; note: string | null };
+export type Member = Clipper & { requested: boolean; note: string | null };
 
 const LEVEL_ORDER = ["Bronz", "Argint", "Aur", "Platina"];
 const SORTS = {
   score: { label: "Scor superfan", value: (one: Member) => one.score ?? -1 },
   level: { label: "Nivel", value: (one: Member) => LEVEL_ORDER.indexOf(one.level) },
-  achievements: { label: "Achievements", value: (one: Member) => one.achievements.length },
+  achievements: { label: "Achievements", value: (one: Member) => one.trophies.length },
 };
 type Sort = keyof typeof SORTS;
 
@@ -90,7 +88,7 @@ type MemberListProps = { campaignId: string; members: Member[]; empty: string };
 function MemberList({ campaignId, members, empty }: MemberListProps) {
   if (members.length === 0) return <EmptyState icon={Users} title={empty} />;
   return (
-    <ul className="flex flex-col gap-4">
+    <ul className="grid gap-4 md:grid-cols-2">
       {members.map((member, index) => (
         <motion.li
           key={member.id}
@@ -98,7 +96,7 @@ function MemberList({ campaignId, members, empty }: MemberListProps) {
           variants={listItem}
           initial={index < MAX_ANIMATED_ITEMS ? "hidden" : false}
           animate="show"
-          className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5"
+          className="min-w-0"
         >
           <MemberRow campaignId={campaignId} member={member} />
         </motion.li>
@@ -129,41 +127,24 @@ function MemberRow({ campaignId, member }: { campaignId: string; member: Member 
     });
 
   const facts = [
-    { label: "Scor superfan", value: member.score === null ? "–" : count(member.score) },
     { label: "Vizualizări", value: count(member.views) },
     { label: "Din prima", value: member.firstPass === null ? "–" : percent(member.firstPass) },
-    { label: "Achievements", value: count(member.achievements.length) },
   ];
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="flex flex-wrap items-center gap-3 text-lg">
-          <ClipperLink id={member.id} name={member.name} />
-          <Badge variant={member.level === "Bronz" ? "neutral" : "accent"}>{member.level}</Badge>
-          <AchievementRow achievements={member.achievements} />
-        </div>
-        {member.requested && (
-          <div className="flex gap-3">
-            <Button disabled={pending} onClick={() => decide("accepted")}>
-              <Check aria-hidden />
-              Acceptă
-            </Button>
-            <Button variant="secondary" disabled={pending} onClick={() => decide("rejected")}>
-              <X aria-hidden />
-              Respinge
-            </Button>
-          </div>
-        )}
-      </div>
-      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {facts.map(({ label, value }) => (
-          <div key={label}>
-            <dt className="text-sm text-muted">{label}</dt>
-            <dd className="text-lg font-bold tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
+    <ClipperCard clipper={member} facts={facts}>
       {member.note && <p className="wrap-anywhere">„{member.note}”</p>}
-    </>
+      {member.requested && (
+        <div className="flex flex-wrap gap-3">
+          <Button disabled={pending} onClick={() => decide("accepted")}>
+            <Check aria-hidden />
+            Acceptă
+          </Button>
+          <Button variant="secondary" disabled={pending} onClick={() => decide("rejected")}>
+            <X aria-hidden />
+            Respinge
+          </Button>
+        </div>
+      )}
+    </ClipperCard>
   );
 }

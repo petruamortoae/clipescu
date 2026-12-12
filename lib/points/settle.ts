@@ -64,7 +64,7 @@ export async function settleDays(days: string[], { clippers, seen = false }: Opt
       .eq("kind", "streak_bonus").in("day", days);
     return (clippers ? query.in("clipper_id", clippers) : query).order("id").range(from, to);
   });
-  await recomputeBatch(db, bonuses.flatMap(({ clipper_id, campaign_id }) => campaign_id ? [{ clipper_id, campaign_id }] : []));
+  await recomputeBatch(db, bonuses.flatMap(({ clipper_id, campaign_id }) => campaign_id ? [{ clipper_id, campaign_id }] : []), seen);
   return { settled, bonuses };
 }
 

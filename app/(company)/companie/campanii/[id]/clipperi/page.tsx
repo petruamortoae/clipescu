@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import { clippersByIds } from "@/lib/analytics/clippers";
 import { requireCampaign } from "../../../_lib/access";
-import { clipperSummaries } from "../../../_lib/clippers";
 import { MembersView } from "./members-view";
 
 export const metadata: Metadata = { title: "Clipperi" };
@@ -18,7 +18,8 @@ export default async function ClippersPage({ params }: PageProps<"/companie/camp
   if (error) throw new Error(error.message);
 
   const summaries = new Map(
-    (await clipperSummaries(data.map((row) => row.clipper_id))).map((one) => [one.id, one]),
+    (await clippersByIds(data.map((row) => row.clipper_id), [{ id, title: campaign.title, artist: campaign.artist_name }]))
+      .map((one) => [one.id, one]),
   );
   const members = data.flatMap((row) => {
     const clipper = summaries.get(row.clipper_id);

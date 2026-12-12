@@ -9,11 +9,11 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { CountUp } from "@/components/ui/count-up";
 import { Progress } from "@/components/ui/progress";
-import { barPulse, bonusLine, celebrate, levelUp, pageFade, pointsFlight } from "@/lib/motion/presets";
-import { levelProgress } from "@/lib/points/rules";
+import { barPulse, bonusLine, levelUp, pageFade, pointsFlight } from "@/lib/motion/presets";
+import { levelName, levelProgress } from "@/lib/points/rules";
 import { signOut } from "@/lib/supabase/sign-out";
 import { cn } from "@/lib/utils";
-import { Unlock } from "./unlock";
+import { LevelUp, Unlock } from "./unlock";
 import { useRewards, type Reward } from "./use-rewards";
 
 const LINKS = [
@@ -24,10 +24,8 @@ const DOTS = 6;
 /** The points of a mission that come this soon after a press fly from the place that was pressed. */
 const PRESS_MS = 8000;
 
-const levelName = (level: string) => (level === "Platina" ? "Platină" : level);
-
 /** The dots start at the button just pressed, at the points tile, or at the bottom of the screen. */
-function useFlight(reward: Reward | undefined, bar: RefObject<HTMLDivElement | null>) {
+function useFlight(reward: Reward | null, bar: RefObject<HTMLDivElement | null>) {
   const press = useRef<{ x: number; y: number; at: number } | null>(null);
   const [flight, setFlight] = useState<{ id: string; left: number; top: number; x: number; y: number } | null>(null);
   useEffect(() => {
@@ -64,12 +62,6 @@ export function ClipperHeader({ id, name, points: initial }: ClipperHeaderProps)
   const level = levelProgress(points);
   const bonus = current?.kind === "points" ? current : null;
 
-  const rank = useRef(level.index);
-  useEffect(() => {
-    if (level.index > rank.current) void celebrate();
-    rank.current = level.index;
-  }, [level.index]);
-
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur">
@@ -86,25 +78,25 @@ export function ClipperHeader({ id, name, points: initial }: ClipperHeaderProps)
               );
             })}
           </nav>
-          <form action={signOut} className="order-2 md:order-3">
+          <form action={signOut} className="order-2 lg:order-3">
             <Button type="submit" variant="ghost" size="icon" aria-label={"Ieși din contul " + name}><LogOut aria-hidden /></Button>
           </form>
-          <div className="order-3 w-full pb-2.5 md:order-2 md:w-80 md:py-2">
+          <div className="order-3 w-full pb-2.5 lg:order-2 lg:w-80 lg:py-2">
             <div className="flex items-baseline justify-between gap-3 text-xs">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.strong key={level.level} variants={reduced ? pageFade : levelUp} initial="hidden" animate="show" exit="exit"
                   className="inline-block text-sm text-primary">{levelName(level.level)}</motion.strong>
               </AnimatePresence>
-              <span className="min-w-0 flex-1 truncate text-right tabular-nums">
-                <AnimatePresence mode="wait" initial={false}>
-                  {bonus ? (
+              <span className="grid min-w-0 flex-1 justify-items-end tabular-nums *:col-start-1 *:row-start-1 *:max-w-full *:truncate">
+                {/* Stays mounted under the bonus line, so the number goes on from where it was. */}
+                <span className={cn("text-muted transition-opacity duration-200", bonus && "opacity-0")}>
+                  <CountUp value={points} className="font-semibold text-text" /> pct.
+                  {level.next && ` · încă ${level.remaining.toLocaleString("ro-RO")} până la ${levelName(level.next)}`}
+                </span>
+                <AnimatePresence initial={false}>
+                  {bonus && (
                     <motion.span key={bonus.id} role="status" variants={reduced ? pageFade : bonusLine} initial="hidden" animate="show" exit="exit"
                       className="font-semibold text-primary">+{bonus.points.toLocaleString("ro-RO")} {bonus.label}</motion.span>
-                  ) : (
-                    <motion.span key="total" variants={pageFade} initial="hidden" animate="show" exit="exit" className="text-muted">
-                      <CountUp value={points} className="font-semibold text-text" /> pct.
-                      {level.next && ` · încă ${level.remaining.toLocaleString("ro-RO")} până la ${levelName(level.next)}`}
-                    </motion.span>
                   )}
                 </AnimatePresence>
               </span>
@@ -123,6 +115,7 @@ export function ClipperHeader({ id, name, points: initial }: ClipperHeaderProps)
         )), document.body)}
       <AnimatePresence>
         {current?.kind === "achievement" && <Unlock key={current.id} reward={current} onClose={next} />}
+        {current?.kind === "level" && <LevelUp key={current.id} reward={current} name={name} onClose={next} />}
       </AnimatePresence>
     </>
   );

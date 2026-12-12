@@ -11,7 +11,7 @@ import { count, percent, PLATFORMS, resultLabel, ron } from "@/lib/analytics/lab
 import { Block, DemoNote } from "../../../_components/block";
 import { ResultsChart } from "../../../_components/charts";
 import { ClipLink } from "../../../_components/clip-drawer";
-import { ClipperLink } from "../../../_components/clipper-drawer";
+import { ClipperLink } from "../../../_components/clipper-link";
 import { requireCampaign } from "../../../_lib/access";
 import { clipperNames } from "../../../_lib/names";
 

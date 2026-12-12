@@ -3,6 +3,9 @@ export const levels = [
   { name: "Aur", min: 10000 }, { name: "Platina", min: 50000 },
 ] as const;
 
+/** "Platina" in the database, "Platină" on the screen. */
+export const levelName = (level: string) => (level === "Platina" ? "Platină" : level);
+
 export function levelProgress(points: number) {
   const index = levels.reduce((rank, level, i) => points >= level.min ? i : rank, 0);
   const current = levels[index], next = levels[index + 1];

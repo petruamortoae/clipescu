@@ -1,13 +1,13 @@
 import "server-only";
 
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { collectionFor } from "@/lib/achievements/collection";
 import { rows } from "@/lib/points/activity";
 import { dayNumber, dayString, levelProgress, streakMultiplier, streaks } from "@/lib/points/rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { homeForRole } from "@/lib/supabase/roles";
 import { createClient } from "@/lib/supabase/server";
-import { getSession, rowId } from "../campanii/data";
+import { getSession } from "../campanii/data";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -97,26 +97,3 @@ export async function dashboardData() {
 }
 
 export type Dashboard = Awaited<ReturnType<typeof dashboardData>>;
-
-export async function profileData(publicId?: string) {
-  const account = publicId === undefined ? await requireClipper() : null;
-  const id = account?.viewer.id ?? publicId;
-  if (!id || !rowId.safeParse(id).success) notFound();
-  const db = account?.db ?? await createClient();
-  // Public profiles expose a display name and published posts only. Never select
-  // raw storage paths, review notes, contact details or unpublished captions here.
-  const owner = account?.db ?? createAdminClient();
-  const identity = await owner.from("profiles").select("display_name").eq("id", id).eq("role", "clipper").maybeSingle();
-  if (identity.error) throw new Error("Nu am putut încărca profilul.");
-  if (!identity.data) notFound();
-  let query = owner.from("submissions").select("id, campaign_id, caption, platform, status, post_url, created_at")
-    .eq("clipper_id", id).order("created_at", { ascending: false });
-  if (!account) query = query.eq("status", "posted");
-  const [totals, achievements, recent, campaigns] = await Promise.all([
-    totalsFor(db, id), collectionFor(db, id), query.limit(6), db.from("campaigns").select("id, title"),
-  ]);
-  const visible = new Map(rows(campaigns).map((c) => [c.id, c.title]));
-  return { id, name: identity.data.display_name, totals, achievements,
-    clips: rows(recent).filter((clip) => visible.has(clip.campaign_id))
-      .map((clip) => ({ ...clip, campaign: visible.get(clip.campaign_id) })) };
-}
