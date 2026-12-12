@@ -1,10 +1,7 @@
-import { PageHeader } from "@/components/ui/page-header";
+import { AuthForm } from "../auth-form";
 
-// Placeholder. Owner: Alex builds, Petru reviews.
+export const metadata = { title: "Înregistrare" };
+
 export default function SignUpPage() {
-  return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8">
-      <PageHeader title="Înregistrare" description="/inregistrare" />
-    </main>
-  );
+  return <AuthForm mode="signup" />;
 }

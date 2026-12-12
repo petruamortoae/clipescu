@@ -1,0 +1,168 @@
+import "server-only";
+
+import { z } from "zod";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { rewardTitle } from "../recompense/title";
+import { campaignDay, queuedJobs, verdictChecks } from "./[id]/workflow-server";
+
+type Client = Awaited<ReturnType<typeof createClient>>;
+
+export const rowId = z.uuid();
+
+export async function getViewer(db: Client) {
+  const { data: session } = await db.auth.getClaims();
+  if (!session?.claims.sub) return null;
+  const userId = session.claims.sub;
+  const { data, error } = await db.from("profiles").select("role, display_name").eq("id", userId).single();
+  if (error || !data) throw new Error("Nu am putut citi profilul.");
+  return { id: userId, role: data.role, display_name: data.display_name };
+}
+
+export type Viewer = Awaited<ReturnType<typeof getViewer>>;
+
+export function mediaUrl(db: Client, bucket: "covers" | "clips", path: string | null) {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  const key = path.replace(/^\/+/, "").replace(new RegExp(`^${bucket}/`), "");
+  return db.storage.from(bucket).getPublicUrl(key).data.publicUrl;
+}
+
+export async function getCampaigns(db: Client, campaignId?: string) {
+  let query = db.from("campaigns")
+    .select("id, code, company_id, title, artist_name, track_title, description, cover_url, ends_at, rate_per_1k_ron, campaign_points, requires_approval, budget_ron, min_views_threshold, max_paid_views_per_clip, daily_submission_cap")
+    .eq("status", "live").order("ends_at", { ascending: true, nullsFirst: false }).order("id");
+  if (campaignId) query = query.eq("id", campaignId);
+  const { data, error } = await query;
+  if (error) throw new Error("Nu am putut încărca lista campaniilor.");
+  if (!data?.length) return [];
+
+  const ids = data.map((campaign) => campaign.id);
+  const companyIds = [...new Set(data.map((campaign) => campaign.company_id))];
+  // Public RLS hides other members. Only request a count for confirmed live campaigns.
+  const admin = createAdminClient();
+  const [companies, rewards, stats, counts] = await Promise.all([
+    db.from("companies").select("id, name").in("id", companyIds),
+    db.from("rewards").select("company_id, title, cost_points").gt("stock", 0)
+      .order("cost_points", { ascending: false }),
+    db.from("clipper_stats").select("campaign_id, earnings_ron").in("campaign_id", ids),
+    Promise.all(ids.map((id) => admin.from("campaign_members")
+      .select("campaign_id", { count: "exact", head: true }).eq("campaign_id", id).eq("status", "accepted"))),
+  ]);
+
+  if (companies.error || rewards.error || stats.error || counts.some((result) => result.error)) {
+    throw new Error("Nu am putut încărca detaliile campaniei.");
+  }
+
+  return data.map((campaign, index) => {
+    const spent = stats.data.filter((row) => row.campaign_id === campaign.id)
+      .reduce((sum, row) => sum + Number(row.earnings_ron), 0);
+    const topReward = rewards.data.find((row) => !row.company_id || row.company_id === campaign.company_id);
+    const daysLeft = campaign.ends_at
+      ? Math.max(0, Math.ceil((Date.parse(campaign.ends_at) - Date.now()) / 86400000))
+      : null;
+
+    return {
+      ...campaign,
+      cover_url: mediaUrl(db, "covers", campaign.cover_url),
+      company: companies.data.find((company) => company.id === campaign.company_id)?.name ?? "Organizator",
+      memberCount: counts[index].count ?? 0,
+      remaining: Math.max(0, campaign.budget_ron - spent),
+      reward: topReward ? rewardTitle(topReward.title) : null,
+      daysLeft,
+    };
+  });
+}
+
+export type Campaign = Awaited<ReturnType<typeof getCampaigns>>[number];
+
+/** Only the signed-in clipper's decisions for cards visible in this catalog. */
+export async function getMyMemberships(db: Client, viewer: Viewer, campaigns: Campaign[]) {
+  if (viewer?.role !== "clipper" || !campaigns.length) return {};
+  const { data, error } = await db
+    .from("campaign_members")
+    .select("campaign_id, status")
+    .eq("clipper_id", viewer.id)
+    .in("campaign_id", campaigns.map(({ id }) => id));
+  if (error) throw new Error("Nu am putut verifica înscrierile tale.");
+  return Object.fromEntries(data.map(({ campaign_id, status }) => [campaign_id, status]));
+}
+
+export async function getCampaignDetails(db: Client, id: string, viewer: Viewer) {
+  const clipper = viewer?.role === "clipper" ? viewer : null;
+  const [library, standings, membership, submissions, requests] = await Promise.all([
+    db.from("library_clips").select("id, title, hook_text, thumbnail_path, path_captioned, path_clean, origin, requested_by")
+      .eq("campaign_id", id).eq("status", "approved").order("created_at", { ascending: false }),
+    db.from("clipper_stats").select("clipper_id, display_name, level, verified_views, points")
+      .eq("campaign_id", id).order("points", { ascending: false }).order("verified_views", { ascending: false }).order("clipper_id"),
+    clipper && db.from("campaign_members").select("status")
+      .eq("campaign_id", id).eq("clipper_id", clipper.id).maybeSingle(),
+    clipper && db.from("submissions").select("id, caption, status, platform, created_at, verdict, verdict_reason, appealed, post_url")
+      .eq("campaign_id", id).eq("clipper_id", clipper.id).order("created_at", { ascending: false }),
+    clipper && db.from("library_clips").select("id, prompt, status, pick_reason, created_at")
+      .eq("campaign_id", id).eq("requested_by", clipper.id).eq("origin", "prompt")
+      .order("created_at", { ascending: false }),
+  ]);
+  if (library.error || standings.error || membership?.error || submissions?.error || requests?.error) {
+    throw new Error("Nu am putut încărca detaliile campaniei.");
+  }
+
+  const uploads = submissions?.data ?? [];
+  const own = requests?.data ?? [];
+  const pending = own.filter((row) => row.status !== "approved" && row.status !== "hidden");
+  const [prompts, reviews, catalog, unlocked] = await Promise.all([
+    queuedJobs("prompt_clip", pending.filter((row) => row.status !== "failed").map((row) => row.id)),
+    queuedJobs("review_submission", uploads.filter((row) =>
+      row.status === "uploaded" || row.status === "reviewing").map((row) => row.id)),
+    standings.data.length ? db.from("achievements").select("code, title, description, icon, sort").order("sort") : null,
+    standings.data.length ? db.from("clipper_achievements").select("clipper_id, achievement_code")
+      .in("clipper_id", standings.data.map((s) => s.clipper_id)) : null,
+  ]);
+  if (catalog?.error || unlocked?.error) throw new Error("Nu am putut încărca lista de Achievements.");
+  const awards = new Map<string, Set<string>>();
+  for (const row of unlocked?.data ?? []) {
+    const codes = awards.get(row.clipper_id) ?? new Set<string>();
+    codes.add(row.achievement_code);
+    awards.set(row.clipper_id, codes);
+  }
+  const { start, end } = campaignDay();
+  const dayStart = Date.parse(start);
+  const dayEnd = Date.parse(end);
+  const nextCheck = [...prompts.values(), ...reviews.values()].filter((ms) => ms > 0);
+
+  return {
+    clipperId: clipper?.id ?? null,
+    promptCount: own.filter((row) => {
+      const time = Date.parse(row.created_at ?? "");
+      return time >= dayStart && time < dayEnd;
+    }).length,
+    dayEnd: end,
+    nextCheckMs: nextCheck.length ? Math.min(...nextCheck) : null,
+    requests: pending.map((row) => ({
+      id: row.id, prompt: row.prompt, status: row.status,
+      reason: row.status === "failed" ? row.pick_reason : null,
+      delayed: prompts.get(row.id) === 0,
+    })),
+    clips: library.data.map((clip) => ({
+      id: clip.id,
+      own: !!clipper && clip.origin === "prompt" && clip.requested_by === clipper.id,
+      title: clip.title,
+      hook: clip.hook_text,
+      poster: mediaUrl(db, "clips", clip.thumbnail_path),
+      preview: mediaUrl(db, "clips", clip.path_captioned || clip.path_clean),
+      captioned: Boolean(clip.path_captioned),
+      clean: Boolean(clip.path_clean),
+    })),
+    standings: standings.data.map((row) => ({
+      ...row, achievements: (catalog?.data ?? []).filter((a) => awards.get(row.clipper_id)?.has(a.code)),
+    })),
+    status: membership?.data?.status ?? null,
+    submissions: uploads.map(({ verdict, ...row }) => ({
+      ...row,
+      checks: row.status === "rejected" || row.status === "human_review" ? verdictChecks(verdict) : [],
+      delayed: reviews.get(row.id) === 0,
+    })),
+  };
+}
+
+export type CampaignDetails = Awaited<ReturnType<typeof getCampaignDetails>>;
