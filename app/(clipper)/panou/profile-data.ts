@@ -5,6 +5,7 @@ import { collectionFor } from "@/lib/achievements/collection";
 import { featuredTrophies } from "@/lib/analytics/clippers";
 import { every, rankIn, rows } from "@/lib/points/activity";
 import { dayNumber, levelName, levels, streaks } from "@/lib/points/rules";
+import { clipTitle } from "@/lib/analytics/labels";
 import { isSuspicious } from "@/lib/score/results";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSession, mediaUrl, rowId } from "../campanii/data";
@@ -35,7 +36,7 @@ export async function profileData(publicId?: string) {
     admin.from("campaigns").select("id, code, title, artist_name, artist_slug, company_id, status").in("status", ["live", "ended"]),
     every((from, to) => admin.from("submissions").select("campaign_id, status, first_pass, posted_at").eq("clipper_id", id)
       .order("id").range(from, to)),
-    admin.from("scores").select(`total, submissions!inner(id, clipper_id, campaign_id, caption, platform, post_url, storage_path,
+    admin.from("scores").select(`total, submissions!inner(id, clipper_id, campaign_id, caption, platform, post_url, storage_path, flag_cleared_at,
       library_clips(title, path_captioned, thumbnail_path), submission_metrics(views, likes, comments, shares))`)
       .eq("submissions.clipper_id", id).eq("submissions.status", "posted").not("total", "is", null)
       .order("total", { ascending: false })
@@ -82,14 +83,14 @@ export async function profileData(publicId?: string) {
       clip.status === "posted" && clip.posted_at ? [dayNumber(clip.posted_at)] : [])).current,
     artists: new Set(approved.flatMap((clip) => shown.get(clip.campaign_id)?.artist_slug ?? [])).size,
     best: await Promise.all(rows(best)
-      .filter(({ submissions: clip }) => shown.has(clip.campaign_id) && !isSuspicious(clip.submission_metrics)).slice(0, 3)
+      .filter(({ submissions: clip }) => shown.has(clip.campaign_id) && !isSuspicious(clip.submission_metrics, clip.flag_cleared_at)).slice(0, 3)
       .map(async ({ total, submissions: clip }) => {
         const library = clip.library_clips;
         // The clipper wrote this path: it must point into their own folder.
         const file = clip.storage_path?.startsWith(`${clip.campaign_id}/${id}/`) && !clip.storage_path.includes("..")
           ? (await admin.storage.from("submissions").createSignedUrl(clip.storage_path, 3600)).data?.signedUrl : null;
         return {
-          id: clip.id, score: Number(total), title: library?.title || clip.caption || shown.get(clip.campaign_id)!.title,
+          id: clip.id, score: Number(total), title: clipTitle(clip.caption) || library?.title || shown.get(clip.campaign_id)!.title,
           campaign: shown.get(clip.campaign_id)!.title, platform: clip.platform, views: clip.submission_metrics[0]?.views ?? 0,
           postUrl: clip.post_url && /^https?:\/\//i.test(clip.post_url) ? clip.post_url : null,
           video: file ?? mediaUrl(session.db, "clips", library?.path_captioned ?? null),

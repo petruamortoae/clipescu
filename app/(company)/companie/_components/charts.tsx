@@ -102,10 +102,10 @@ export function ResultsChart({ days, baseline, start, label }: ResultsChartProps
   );
 }
 
-/** The second with the biggest drop. The first 3 are the opening, which is the skip rate. */
+/** The second with the biggest drop. */
 function biggestDrop(retention: number[]): number | null {
   let at: number | null = null;
-  for (let second = 4; second < retention.length; second++) {
+  for (let second = 1; second < retention.length; second++) {
     const drop = retention[second - 1] - retention[second];
     if (drop > 0 && (at === null || drop > retention[at - 1] - retention[at])) at = second;
   }

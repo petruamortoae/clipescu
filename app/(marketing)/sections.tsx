@@ -27,6 +27,7 @@ function HowItWorks() {
       <div className="mt-6 mb-12 grid items-end gap-5 lg:mb-16 lg:grid-cols-[3fr_2fr] lg:gap-16">
         <h2 id="cum-titlu" className={heading}>Ai prins <span className="text-primary">momentul?</span></h2>
         <p className={copy}>
+          <strong className="text-text">Faci clipuri oricum. Acum sunt plătite.</strong>{" "}
           Un refren pe care îl cânți și mâine. O replică pe care ai trimis-o deja prietenilor.
           Tu alegi ce merită să ajungă în feed.
         </p>

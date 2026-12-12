@@ -13,7 +13,7 @@ async function scoreCampaign(campaignId: string): Promise<Map<string, Score>> {
     db
       .from("submissions")
       .select(
-        `id, clipper_id, status, first_pass, created_at,
+        `id, clipper_id, status, first_pass, created_at, flag_cleared_at,
          submission_metrics(views, likes, comments, shares),
          comment_samples(sentiment, mentions_artist, quotes_lyrics)`,
       )
@@ -31,7 +31,7 @@ async function scoreCampaign(campaignId: string): Promise<Map<string, Score>> {
     .map((clip) => {
       const last = clip.submission_metrics[0];
       // Views that look bought bring no score.
-      const views = last && !isSuspicious(clip.submission_metrics) ? last.views : 0;
+      const views = last && !isSuspicious(clip.submission_metrics, clip.flag_cleared_at) ? last.views : 0;
       return { ...clip, views, shareRate: views ? last.shares / views : 0 };
     });
   const campaignViews = posted.reduce((sum, { views }) => sum + views, 0);

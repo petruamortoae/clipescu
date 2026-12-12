@@ -38,6 +38,10 @@ const RESULTS: Record<string, string> = {
 };
 export const resultLabel = (label: string) => RESULTS[label] ?? label;
 
+/** The start of a caption, without hashtags. Empty when there is nothing else. */
+export const clipTitle = (caption: string | null) =>
+  caption?.replace(/#\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 70) ?? "";
+
 export const NOT_ENOUGH = "Date insuficiente";
 
 export const count = (value: number, decimals = 0) =>

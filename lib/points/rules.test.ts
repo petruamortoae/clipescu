@@ -63,6 +63,7 @@ test("flag thresholds and payment hold", () => {
   assert.equal(isSuspicious([{ ...metric, likes: 479 }]), true);
   assert.equal(isSuspicious([metric, { ...metric, views: 80000 }]), false);
   assert.equal(isSuspicious([metric, { ...metric, views: 79999 }]), true);
+  assert.equal(isSuspicious([{ ...metric, likes: 479 }], "2026-12-13T09:00:00Z"), false);
   assert.equal(isSuspicious([{ views: 999, likes: 0, shares: 0, comments: 0 }]), false);
   assert.equal(computePoints({ ...clip, flagged: true }).earnings, 0);
   assert.equal(computePoints({ ...clip, flagged: true }).viewPoints, 0);

@@ -6,6 +6,7 @@ import { recomputeBatch } from "@/lib/points/batch";
 import { eventId, missionEventId } from "@/lib/points/events";
 import { computePoints, dayString } from "@/lib/points/rules";
 import { settleDays } from "@/lib/points/settle";
+import type { VerdictRow } from "@/lib/review/rules";
 import { isSuspicious } from "@/lib/score/results";
 import { computeScoresForCampaign } from "@/lib/score";
 import { personas, type Persona as Targets } from "@/lib/sim/personas";
@@ -357,6 +358,18 @@ async function loadTrophies() {
   await write(() => db.from("clipper_achievements").upsert(trophies));
 }
 
+/** All rules pass. No spans: a real clip uploaded on stage must not count as a copy of these. */
+const demoVerdict = (seconds: number, source?: string): VerdictRow[] => [
+  { rule: "format", pass: true, detail: `Vertical, ${seconds} de secunde.` },
+  { rule: "credits", pass: true, detail: "Descrierea numește artistul." },
+  { rule: "ad_label", pass: true, detail: "Descrierea conține #ad." },
+  { rule: "from_material", pass: true, detail: "Ce se aude în clip este din materialul campaniei.",
+    ...(source && { match: { source_video_id: source, spans: [] } }) },
+  { rule: "duplicate", pass: true, detail: "Nu ai alt clip aprobat din același moment." },
+  { rule: "meaning", pass: true, detail: "Clipul păstrează sensul din filmare." },
+  { rule: "banned", pass: true, detail: "Fără alte mărci, politică sau atacuri." },
+];
+
 async function loadCampaign(persona: Persona) {
   const { targets } = persona;
   const random = randomFrom(Number(persona.code) * 1000);
@@ -375,6 +388,13 @@ async function loadCampaign(persona: Persona) {
   const contrast = (rank: number, options: number) => Math.max(0, 1 - rank / (options - 2));
   const between = ([best, worst]: [number, number], share: number) => worst + (best - worst) * share;
   const pick = ([from, to]: [number, number]) => from + Math.floor(random() * (to - from + 1));
+
+  // The clips start from the ready ones in the library, so their details have a video.
+  const library = await must(() =>
+    db.from("library_clips").select("id, moment_type, source_video_id")
+      .eq("campaign_id", persona.campaign).eq("status", "approved").eq("origin", "auto")
+      .not("path_captioned", "is", null).order("id"),
+  );
 
   const now = Date.now();
   const clips = Array.from({ length: CLIPS }, (_, i) => {
@@ -403,9 +423,13 @@ async function loadCampaign(persona: Persona) {
       const target = second <= 3 ? 100 - (skip * 100 * second) / 3 : retention.at(-1)! * 0.985;
       retention.push(Math.round(second === drop ? target * 0.8 : target));
     }
+    const same = library.filter((clip) => clip.moment_type === persona.moments[places.moment[i]]);
+    const from = (same.length ? same : library)[i % (same.length || library.length || 1)];
     return {
       submission: {
         id: clipId(persona, i),
+        library_clip_id: from?.id ?? null,
+        verdict: demoVerdict(seconds, from?.source_video_id),
         campaign_id: persona.campaign,
         clipper_id: clipperId(places.clipper[i]),
         caption: `${persona.captions[i % persona.captions.length]} #ad`,

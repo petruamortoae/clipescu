@@ -1,13 +1,16 @@
 "use client";
 
+import { Fragment, useTransition } from "react";
 import { Check, CircleHelp, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { VideoCard } from "@/components/ui/video-card";
 import type { Usual } from "@/lib/analytics/aggregate";
-import { count, HOOKS, MOMENTS, percent, PLATFORMS, resultLabel } from "@/lib/analytics/labels";
+import { count, HOOKS, MOMENTS, percent, PLATFORMS, resultLabel, TRAFFIC } from "@/lib/analytics/labels";
 import { RULE_LABELS } from "@/lib/review/rules";
 import { cn } from "@/lib/utils";
-import { loadClipDetail, type ClipDetail } from "../_lib/clip-detail";
+import { clearFlag, loadClipDetail, type AudiencePart, type ClipDetail } from "../_lib/clip-detail";
 import { RetentionChart } from "./charts";
 import { DetailLink } from "./detail-drawer";
 
@@ -48,12 +51,41 @@ export function ClipLink({ id, title }: { id: string; title: string }) {
       failed="Nu am putut deschide clipul. Încearcă din nou."
       className="line-clamp-2"
     >
-      {(detail) => <Detail detail={detail} />}
+      {(detail, reload) => <Detail id={id} detail={detail} reload={reload} />}
     </DetailLink>
   );
 }
 
-function Detail({ detail }: { detail: ClipDetail }) {
+const AUDIENCE: Record<AudiencePart, { title: string; names?: Record<string, string> }> = {
+  age: { title: "Vârstă" },
+  gender: { title: "Gen", names: { f: "Femei", m: "Bărbați" } },
+  cities: { title: "Orașe" },
+  traffic: { title: "De unde vin", names: TRAFFIC },
+};
+
+/** Views that look bought hold the payment until a person decides (section 16). */
+function Flagged({ id, reload }: { id: string; reload: () => Promise<void> }) {
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-card border border-danger/40 p-4">
+      <Badge variant="danger">Plata blocată, verificare</Badge>
+      <p className="text-sm text-muted">
+        Vizualizările par cumpărate: sunt multe, iar reacțiile aproape lipsesc. Verifică postarea.
+        Dacă sunt reale, deblochează plata.
+      </p>
+      <Button variant="secondary" disabled={pending} onClick={() => start(async () => {
+        const { error } = await clearFlag(id).catch(() => ({ error: "Nu am putut debloca plata. Încearcă din nou." }));
+        if (error) return void toast.error(error);
+        await reload();
+        toast.success("Plata este deblocată.");
+      })}>
+        Deblochează plata
+      </Button>
+    </div>
+  );
+}
+
+function Detail({ id: clipId, detail, reload }: { id: string; detail: ClipDetail; reload: () => Promise<void> }) {
   const { own, usual } = detail;
   const tags = [
     PLATFORMS[detail.platform],
@@ -64,8 +96,8 @@ function Detail({ detail }: { detail: ClipDetail }) {
 
   return (
     <>
+      {detail.suspicious && <Flagged id={clipId} reload={reload} />}
       <div className="flex flex-wrap gap-2">
-        {detail.suspicious && <Badge variant="danger">Plata blocată, verificare</Badge>}
         {tags.map((tag) => (
           <Badge key={String(tag)}>{tag}</Badge>
         ))}
@@ -112,6 +144,20 @@ function Detail({ detail }: { detail: ClipDetail }) {
             <td className="py-2 text-right font-medium">{own.estimated === null ? "–" : count(own.estimated)}</td>
             <td className="py-2 text-right text-muted">{usual.estimated === null ? "–" : count(usual.estimated)}</td>
           </tr>
+          {detail.audience.map(({ part, key, own: value, usual: normal }, i) => (
+            <Fragment key={part + key}>
+              {part !== detail.audience[i - 1]?.part && (
+                <tr className="border-b border-border">
+                  <th colSpan={3} scope="colgroup" className="pt-5 pb-2 text-left font-semibold">{AUDIENCE[part].title}</th>
+                </tr>
+              )}
+              <tr className="border-b border-border">
+                <td className="py-2">{AUDIENCE[part].names?.[key] ?? key}</td>
+                <td className="py-2 text-right font-medium">{percent(value)}</td>
+                <td className="py-2 text-right text-muted">{normal === null ? "–" : percent(normal)}</td>
+              </tr>
+            </Fragment>
+          ))}
         </tbody>
       </table>
 

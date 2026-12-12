@@ -21,7 +21,7 @@ export async function checkAchievements(clipperIds: string[], db: Admin = create
   if (!ids.length) return [];
   const [clips, finals, joined, jackpots, saved] = await Promise.all([
     every((from, to) => db.from("submissions")
-      .select("id, clipper_id, first_pass, created_at, posted_at, campaigns(artist_slug), submission_metrics(views, likes, comments, shares)")
+      .select("id, clipper_id, first_pass, created_at, posted_at, flag_cleared_at, campaigns(artist_slug), submission_metrics(views, likes, comments, shares)")
       .in("clipper_id", ids).in("status", ["approved", "posted"])
       .order("captured_at", { ascending: false, nullsFirst: false, referencedTable: "submission_metrics" })
       .order("id", { referencedTable: "submission_metrics" }).limit(2, { referencedTable: "submission_metrics" })
@@ -31,22 +31,25 @@ export async function checkAchievements(clipperIds: string[], db: Admin = create
       .gt("approved_clips", 0),
     db.from("campaign_members").select("clipper_id, campaign_id").in("clipper_id", ids).eq("status", "accepted")
       .order("joined_at").order("campaign_id"),
-    db.from("submission_metrics").select("submission_id, submissions!inner(clipper_id)")
+    db.from("submission_metrics").select("submission_id, views, likes, comments, shares, submissions!inner(clipper_id, flag_cleared_at)")
       .eq("views", JACKPOT_VIEWS).in("submissions.clipper_id", ids),
     every((from, to) => db.from("clipper_achievements").select("clipper_id, achievement_code, value, tier, eligible")
       .in("clipper_id", ids).order("clipper_id").order("achievement_code").range(from, to)),
   ]);
-  const hits = new Set(rows(jackpots).map((row) => row.submission_id));
+  const hits = new Set(rows(jackpots)
+    // Bought views do not open a trophy.
+    .filter((row) => !isSuspicious([row], row.submissions.flag_cleared_at)).map((row) => row.submission_id));
   const stored = new Map(saved.map((row) => [row.clipper_id + row.achievement_code, row]));
 
   const changes = ids.flatMap((id) => {
     const values = trophyValues({
       clips: clips.filter((clip) => clip.clipper_id === id).map((clip) => {
         const [last] = clip.submission_metrics;
-        const real = last && !isSuspicious(clip.submission_metrics);
+        const real = last && !isSuspicious(clip.submission_metrics, clip.flag_cleared_at);
         return {
           id: clip.id, artist: clip.campaigns?.artist_slug ?? null, firstPass: clip.first_pass === true,
-          at: clip.posted_at ?? clip.created_at ?? new Date().toISOString(),
+          // The same date as for the points. posted_at would move when the clip is marked as posted.
+          at: clip.created_at ?? clip.posted_at ?? new Date().toISOString(),
           verifiedViews: real ? last.views : 0, shares: real ? last.shares : 0,
         };
       }),

@@ -27,10 +27,10 @@ export function ClipperId() {
     <section id="buletin" aria-labelledby="buletin-titlu" className="overflow-hidden bg-pink py-16 text-on-primary sm:py-20 lg:py-24">
       <div className={cn(container, "grid items-center gap-12 lg:grid-cols-[5fr_6fr] lg:gap-20")}>
         <div>
-          <Kicker dark>Profilul tău</Kicker>
+          <Kicker dark>În curând</Kicker>
           <h2 id="buletin-titlu" className={cn(heading, "my-6")}>Buletinul<br />clipperului.</h2>
           <p className="max-w-xl text-lg leading-relaxed text-pretty">
-            Așa va arăta buletinul tău: poza, numele de clipper și trei trofee preferate. Alege un stil
+            Îți vei putea face buletinul: poza, numele de clipper și trei trofee preferate. Alege un stil
             și vezi exemplul ca Story sau ca postare pătrată.
           </p>
           <div role="group" aria-label="Stilul buletinului" className="mt-8 flex flex-wrap gap-2">

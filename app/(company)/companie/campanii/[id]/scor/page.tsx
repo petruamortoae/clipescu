@@ -48,27 +48,29 @@ export default async function ScorePage({ params }: PageProps<"/companie/campani
   }
   return (
     <div className="flex flex-col gap-12">
-      <section aria-label="Pe scurt" className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <StatTile label="Vizualizări" value={verifiedViews} hint="verificate" />
-        <StatTile
-          label={`${result[0].toUpperCase()}${result.slice(1)} în plus`}
-          value={lift ? lift.value : "–"}
-          hint={lift ? `estimare, ${percent(lift.percent)} peste obișnuit` : "fără rezultate încă"}
-        />
-        <StatTile label="Cheltuit" value={ron(spend)} hint={`din ${ron(Number(campaign.budget_ron))}`} />
-        <StatTile
-          label="Cost la 1.000"
-          value={verifiedViews ? ron((spend / verifiedViews) * 1000, 2) : "–"}
-          hint="de vizualizări"
-        />
-        <StatTile label="Scor mediu" value={score === null ? "–" : Math.round(score)} hint="din 100" />
-      </section>
+      <div className="flex flex-col gap-3">
+        <DemoNote />
+        <section aria-label="Pe scurt" className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <StatTile label="Vizualizări" value={verifiedViews} hint="verificate" />
+          <StatTile
+            label={`${result[0].toUpperCase()}${result.slice(1)} în plus`}
+            value={lift ? lift.value : "–"}
+            hint={lift ? `estimare, ${percent(lift.percent)} peste obișnuit` : "fără rezultate încă"}
+          />
+          <StatTile label="Cheltuit" value={ron(spend)} hint={`din ${ron(Number(campaign.budget_ron))}`} />
+          <StatTile
+            label="Cost la 1.000"
+            value={verifiedViews ? ron((spend / verifiedViews) * 1000, 2) : "–"}
+            hint="de vizualizări"
+          />
+          <StatTile label="Scor mediu" value={score === null ? "–" : Math.round(score)} hint="din 100" />
+        </section>
+      </div>
 
       {lift && start && (
         <Block
           title="Ce a adus campania"
           hint="Creșterea este măsurată pe campanie. Împărțirea pe clipuri este o estimare."
-          action={<DemoNote />}
         >
           <ResultsChart days={days} baseline={lift.baseline} start={start} label={result} />
         </Block>
@@ -127,7 +129,7 @@ export default async function ScorePage({ params }: PageProps<"/companie/campani
         </Table>
       </Block>
 
-      <Block title="Superfanii campaniei" hint="Media scorurilor la clipurile lor.">
+      <Block title="Clipperii campaniei" hint="După scorul superfan: media scorurilor la clipurile lor.">
         <Clippers clips={clips} names={names} />
       </Block>
     </div>

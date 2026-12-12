@@ -8,8 +8,12 @@ const MAX_JUMP = 20_000;
 
 const reactions = (reading: Reading) => reading.likes + reading.comments + reading.shares;
 
-/** Views that look bought. `readings` are the last two, newest first. */
-export function isSuspicious([last, previous]: Reading[]): boolean {
+/**
+ * Views that look bought. `readings` are the last two, newest first. `cleared` is the time a
+ * person from the company looked at the clip and found the views real: no check after that.
+ */
+export function isSuspicious([last, previous]: Reading[], cleared: string | null = null): boolean {
+  if (cleared) return false;
   if (!last || last.views < MIN_VIEWS) return false;
   if (reactions(last) / last.views < 0.005) return true;
   return Boolean(

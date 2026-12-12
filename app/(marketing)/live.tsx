@@ -130,7 +130,8 @@ export function TopFive({ campaigns, boards }: { campaigns: BoardCampaign[]; boa
             {campaign.daily_submission_cap}<span className="ml-1.5 text-xl tracking-normal">/ zi</span>
           </p>
           <p className="max-w-sm text-muted">
-            Atâtea clipuri poți trimite în campania {campaign.artist_name}. La Aur și Platină ai încă două.
+            <strong className="text-text">Calitate, nu cantitate.</strong> Limita zilnică te ajută să alegi
+            momentul bun, nu să postezi orice. Atâtea clipuri poți trimite în campania {campaign.artist_name}. La Aur și Platină ai încă două.
           </p>
         </div>
       </div>

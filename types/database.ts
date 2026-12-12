@@ -1127,6 +1127,7 @@ export type Database = {
           clipper_id: string
           created_at: string | null
           first_pass: boolean | null
+          flag_cleared_at: string | null
           hook_type: string | null
           id: string
           is_simulated: boolean
@@ -1151,6 +1152,7 @@ export type Database = {
           clipper_id: string
           created_at?: string | null
           first_pass?: boolean | null
+          flag_cleared_at?: string | null
           hook_type?: string | null
           id?: string
           is_simulated?: boolean
@@ -1174,6 +1176,7 @@ export type Database = {
           clipper_id?: string
           created_at?: string | null
           first_pass?: boolean | null
+          flag_cleared_at?: string | null
           hook_type?: string | null
           id?: string
           is_simulated?: boolean

@@ -138,6 +138,8 @@ export default function RulesPage() {
 
           <section id="niveluri" className={section}>
             <h2 className={heading}>Calitate, nu cantitate</h2>
+            <p>Limita de încărcări pe zi te ajută să alegi momentul bun și să montezi cu grijă.
+              Un clip aprobat din prima primește 50 de puncte în plus.</p>
             <p>Nivelul tău depinde de totalul punctelor din toate campaniile.
               Fiecare campanie are o limită de încărcări pe zi. La Aur și Platină primești două în plus în fiecare campanie.</p>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">

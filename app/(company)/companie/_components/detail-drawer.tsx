@@ -14,7 +14,7 @@ type DetailLinkProps<T> = {
   /** Shown as a toast when there is nothing to show. */
   failed: string;
   className?: string;
-  children: (detail: T) => ReactNode;
+  children: (detail: T, reload: () => Promise<void>) => ReactNode;
 };
 
 /** A name in a table that opens its details from the right. */
@@ -59,7 +59,7 @@ export function DetailLink<T>({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {detail ? (
-          children(detail)
+          children(detail, show)
         ) : (
           <div role="status" className="flex flex-col gap-4">
             <span className="sr-only">Se încarcă</span>

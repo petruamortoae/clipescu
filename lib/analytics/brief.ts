@@ -126,6 +126,7 @@ export async function writeInsights(
 
 - Exactly 5 points, in this order: which moments to use (moment type), how to open (hook), how long, where and when to post (platform and hours), what to avoid.
 - Use only the numbers you get. A group that is missing has too little data: do not mention it and do not guess.
+- If a topic has no group at all in the data, its point recommends nothing. The title is "Date insuficiente: " and the topic (for example "Date insuficiente: deschidere"), and the text says that at least 5 clips of one kind are needed. Leave that topic out of line too.
 - Weigh what matters for results: completion, share rate, follows and estimated results, not one number alone.
 - Estimated results are estimates: say "estimat", and name the result as given in "result", never "rezultate".
 - Write full sentences the way people speak. Completion: "oamenii văd în medie 60% din clip". Opening: "doar 28% pleacă în primele 3 secunde". Shares: "3% îl distribuie". Follows: "aduce 4,5 urmăritori noi la 1.000 de vizualizări".

@@ -19,12 +19,13 @@ export function AchievementIcon({ code, tier, large = false, plain = false, clas
   const { title, indicator } = CATALOGUE[code];
   const held = tier >= 0;
   const size = large ? 512 : 128;
+  const framed = needsFrame(code, tier);
   const art = (
-    <Image src={iconPath(code, tier, !large)} alt="" width={size} height={size} draggable={false}
+    <Image src={iconPath(code, tier, !large)} alt="" width={size} height={size} draggable={false} style={framed ? { padding: "8%" } : undefined}
       className={cn("size-full object-contain", !held && "opacity-40 grayscale")} />
   );
-  const frame = needsFrame(code, tier)
-    ? { boxShadow: `inset 0 0 0 2px ${TIERS[tier].color}`, borderRadius: "22%", padding: "8%" } : undefined;
+  const frame = framed
+    ? { boxShadow: `inset 0 0 0 2px ${TIERS[tier].color}`, borderRadius: "22%" } : undefined;
   if (plain) return <span aria-hidden style={frame} className={cn("inline-flex size-10 shrink-0", className)}>{art}</span>;
   const label = `${title} · ${held ? TIERS[tier].name : "Blocat"}`;
   return (

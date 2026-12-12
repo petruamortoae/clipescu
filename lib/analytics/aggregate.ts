@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { campaignLift, earnings, isSuspicious } from "@/lib/score/results";
 import type { Database, Enums, Json } from "@/types/database";
 import { cityName } from "./cities";
-import { countOf, HOOKS, HOUR_BLOCKS, LENGTHS, MOMENTS, percent, PLATFORMS } from "./labels";
+import { clipTitle, countOf, HOOKS, HOUR_BLOCKS, LENGTHS, MOMENTS, percent, PLATFORMS } from "./labels";
 
 type Client = SupabaseClient<Database>;
 
@@ -57,7 +57,7 @@ async function loadCampaigns(
     .from("submissions")
     .select(
       `id, campaign_id, clipper_id, caption, platform, first_pass, moment_type, hook_type, length_s,
-       posted_hour, library_clips(title, thumbnail_path),
+       posted_hour, flag_cleared_at, library_clips(title, thumbnail_path),
        submission_metrics(views, likes, comments, shares, saves, avg_watch_s, completion_rate,
          skip_rate, sends, profile_visits, follows, sound_clicks),
        submission_audience(age, gender, cities, traffic), scores(total)`,
@@ -72,7 +72,7 @@ async function loadCampaigns(
   return campaigns.map((campaign) => {
     const own = rows
       .filter((row) => row.campaign_id === campaign.id)
-      .map((row) => ({ row, suspicious: isSuspicious(row.submission_metrics) }));
+      .map((row) => ({ row, suspicious: isSuspicious(row.submission_metrics, row.flag_cleared_at) }));
     const verifiedViews = own
       .filter(({ suspicious }) => !suspicious)
       .reduce((total, { row }) => total + (row.submission_metrics[0]?.views ?? 0), 0);
@@ -85,8 +85,8 @@ async function loadCampaigns(
         id: row.id,
         clipperId: row.clipper_id,
         title:
+          clipTitle(row.caption) ||
           row.library_clips?.title ||
-          row.caption?.replace(/#\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 70) ||
           "Clip fără titlu",
         platform: row.platform as string,
         moment: row.moment_type,
@@ -150,7 +150,7 @@ function mean(values: (number | null)[]): number | null {
   return known.length ? known.reduce((total, value) => total + value, 0) / known.length : null;
 }
 
-function median(values: (number | null)[]): number | null {
+export function median(values: (number | null)[]): number | null {
   const known = values.filter(isKnown).sort((a, b) => a - b);
   if (known.length === 0) return null;
   const middle = Math.floor(known.length / 2);
@@ -315,10 +315,17 @@ function explain(clip: ClipStats, usual: Usual, good: boolean): string {
 }
 
 function summarize(slug: string, campaigns: CampaignData[]) {
-  const all = campaigns.flatMap((campaign) => campaign.clips);
+  // One campaign can count streams and another one tickets. Only one kind can be added up.
+  const label = (campaigns.find((campaign) => campaign.lift) ?? campaigns[0]).result_label;
+  const measured = campaigns.filter((campaign) => campaign.lift && campaign.result_label === label);
+  const all = campaigns.flatMap((campaign) =>
+    campaign.result_label === label
+      ? campaign.clips
+      : campaign.clips.map((clip) => ({ ...clip, estimated: null })),
+  );
   // Views that look bought would teach the wrong lesson.
   const clips = all.filter((clip) => !clip.suspicious);
-  const lifts = campaigns.flatMap(({ lift, campaign_results: days }) =>
+  const lifts = measured.flatMap(({ lift, campaign_results: days }) =>
     lift ? [{ ...lift, days: days.filter((day) => !day.is_baseline).length }] : [],
   );
   const lift = lifts.reduce((total, { value }) => total + value, 0);
@@ -343,14 +350,15 @@ function summarize(slug: string, campaigns: CampaignData[]) {
     slug,
     name: campaigns[0].artist_name,
     companyId: campaigns[0].company_id,
-    resultLabel: campaigns[0].result_label,
+    resultLabel: label,
     campaigns: campaigns.map(({ id, title, code, status }) => ({ id, title, code, status })),
     clips: clips.length,
     suspicious: all.length - clips.length,
     views: sum(clips, "views"),
     spend,
     lift: lifts.length ? { value: lift, percent: expected ? lift / expected : 0 } : null,
-    costPerResult: lift > 0 ? spend / lift : null,
+    costPerResult:
+      lift > 0 ? measured.reduce((total, campaign) => total + campaign.spend, 0) / lift : null,
     rates: ratesOf(clips),
     moments: groupBy(clips, Object.entries(MOMENTS), (clip) => clip.moment),
     // Best opening first, groups without enough clips last.

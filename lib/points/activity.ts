@@ -29,7 +29,7 @@ function violation(value: unknown) {
 }
 
 export type ActivityClip = Pick<Tables<"submissions">,
-  "id" | "campaign_id" | "library_clip_id" | "status" | "first_pass" | "verdict" | "created_at" | "posted_at" | "view_points_awarded">;
+  "id" | "campaign_id" | "library_clip_id" | "status" | "first_pass" | "verdict" | "created_at" | "posted_at" | "view_points_awarded" | "flag_cleared_at">;
 
 export function buildActivity(name: string, clips: ActivityClip[], metrics: Map<string, Reading[]>,
   scores: Map<string, number>, artists: Map<string, string>, owned: Map<string, string>) {
@@ -37,7 +37,7 @@ export function buildActivity(name: string, clips: ActivityClip[], metrics: Map<
     const readings = metrics.get(s.id) ?? [];
     const [latest] = readings;
     const approved = s.status === "posted" || s.status === "approved";
-    const flagged = isSuspicious(readings);
+    const flagged = isSuspicious(readings, s.flag_cleared_at);
     const date = s.created_at ?? s.posted_at;
     return {
       id: s.id, campaignId: s.campaign_id, status: s.status, approved, firstPass: s.first_pass === true,
