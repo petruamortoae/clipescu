@@ -1,5 +1,5 @@
 // Cities on the fan map (shared PRD, section 24.4). Pure.
-// lat and lng wait for the map: public/geo/romania.json does not exist yet.
+// The outline is public/geo/romania.json (Natural Earth 1:50m, public domain).
 
 export type City = { name: string; lat: number; lng: number };
 

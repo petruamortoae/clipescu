@@ -234,7 +234,8 @@ export async function cleanDemo(): Promise<void> {
     );
   }
   await write(() => db.from("clipper_achievements").delete().in("clipper_id", CLIPPERS));
-  await write(() => db.from("fan_invites").delete().in("campaign_id", CAMPAIGNS));
+  // By handle: a demo fan can be invited into any campaign, also one made by hand.
+  await write(() => db.from("fan_invites").delete().like("handle", "@%.demo%"));
   for (const persona of PERSONAS) {
     // Metrics, audience, comments and scores go with them.
     await write(() => db.from("submissions").delete().in("id", clipIds(persona)));

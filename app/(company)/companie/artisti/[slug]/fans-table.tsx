@@ -92,7 +92,17 @@ function Invite({ slug, fan, invited, campaigns }: InviteProps) {
 
   if (invited || sent) {
     return (
-      <motion.span variants={listItem} initial={sent ? "hidden" : false} animate="show" className="inline-block">
+      <motion.span
+        // The button that opened the dialog is gone, so the focus comes here.
+        ref={(badge) => {
+          if (sent) badge?.focus({ preventScroll: true });
+        }}
+        tabIndex={-1}
+        variants={listItem}
+        initial={sent ? "hidden" : false}
+        animate="show"
+        className="inline-block outline-none"
+      >
         <Badge variant="ok">
           <Check aria-hidden />
           Invitat
@@ -153,6 +163,7 @@ function Invite({ slug, fan, invited, campaigns }: InviteProps) {
                 }
                 setOpen(false);
                 setSent(true);
+                toast.success("Am notat invitația.");
                 router.refresh();
               })
             }

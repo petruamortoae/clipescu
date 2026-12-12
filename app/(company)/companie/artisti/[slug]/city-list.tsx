@@ -6,19 +6,21 @@ import { joinCities } from "@/lib/analytics/cities";
 import { countOf, percent } from "@/lib/analytics/labels";
 import { list, listItem } from "@/lib/motion/presets";
 import { cn } from "@/lib/utils";
+import { CityMap, cityTone } from "./city-map";
 
 type CityListProps = { artist: string; cities: CityAudience[] };
 
-/** Block "Harta publicului" without the map: the sentence and the ranked cities. */
+/** Block "Harta publicului": the sentence, the map and the ranked cities. */
 export function CityList({ artist, cities }: CityListProps) {
   const top = cities.slice(0, 3);
   const best = cities[0].share;
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_1.4fr]">
-      <p className="text-3xl leading-tight font-bold text-balance">
+    <div className="grid items-center gap-x-10 gap-y-6 lg:grid-cols-[1.4fr_1fr]">
+      <p className="text-3xl leading-tight font-bold text-balance lg:col-span-2">
         {percent(top.reduce((sum, { share }) => sum + share, 0))} din publicul {artist} este în{" "}
         {joinCities(top.map(({ city }) => city))}.
       </p>
+      <CityMap cities={cities} />
       <motion.ol
         variants={list}
         initial="hidden"
@@ -40,8 +42,9 @@ export function CityList({ artist, cities }: CityListProps) {
             </div>
             <div aria-hidden className="col-start-2 h-2 overflow-hidden rounded-pill bg-border">
               <div
-                className={cn("h-full rounded-pill", rank <= 3 ? "bg-primary" : "bg-accent")}
-                style={{ width: `${(share / best) * 100}%` }}
+                className="h-full rounded-pill bg-primary"
+                // The same tone as the city's circle on the map.
+                style={{ width: `${(share / best) * 100}%`, opacity: cityTone(share, best) }}
               />
             </div>
           </motion.li>

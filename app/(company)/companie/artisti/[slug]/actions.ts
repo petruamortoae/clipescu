@@ -76,6 +76,15 @@ export async function inviteFan(
     campaign_id: campaignId,
     invited_by: profile.id,
   });
-  // Already invited: a second click, or a colleague.
-  return error && error.code !== "23505" ? failed : { error: null };
+  if (!error) return { error: null };
+  if (error.code !== "23505") return failed;
+  // Already invited: a second click or a colleague, or another company of the same artist.
+  const { data: own } = await supabase
+    .from("fan_invites")
+    .select("id")
+    .eq("artist_slug", slug)
+    .eq("platform", platform)
+    .eq("handle", handle)
+    .maybeSingle();
+  return { error: own ? null : "Altă companie a invitat deja fanul pentru acest artist." };
 }
