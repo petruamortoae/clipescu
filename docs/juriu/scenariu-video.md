@@ -1,6 +1,6 @@
 # Scenariu video Clipescu
 
-Video animat, 1 minut și 41 de secunde, 1920 × 1080, cu muzică. Fișierul: `clipescu-video.mp4`. Un singur clip trece prin tot filmul, de la filmarea brută până la rezultat.
+Video animat, 1 minut și 50 de secunde, 1920 × 1080, cu muzică. Fișierul: `clipescu-video.mp4`. Un singur clip trece prin tot filmul, de la filmarea brută până la rezultat.
 
 Textul pentru voce este opțional: video-ul se înțelege și fără el. Îl citești peste muzică, câte o replică pe scenă.
 
@@ -15,8 +15,9 @@ Textul pentru voce este opțional: video-ul se înțelege și fără el. Îl cit
 | 0:53–1:02 | Conținut original | Un comutator se pornește, apoi apar trei clipuri filmate de clipperi (dans, reacție, poveste), cu piesa campaniei, și primesc „Aprobat” | Campanie și fără filmare | Nu ai filmare? Pornești conținutul original, iar clipperii filmează propriile videouri cu piesa ta. Un om din echipă confirmă că se aude piesa. |
 | 1:02–1:12 | Misiuni și trofee | Un trofeu urcă șase trepte, seria de zile ajunge la ×1,5 | Clipperii au de ce să revină | Misiunile, trofeele și seria de zile îi aduc înapoi. |
 | 1:12–1:22 | Clasament live | Cod QR, telefon și un loc care urcă până pe primul | Evenimentul devine campanie | Publicul scanează un cod și intră în clasament, în direct. |
-| 1:22–1:34 | Analytics | Rețeta fiecărui artist, harta și ora cea mai bună | Știi ce postezi mai departe | Compania vede ce moment, ce durată, ce oră și ce oraș merg la fiecare artist. |
-| 1:34–1:41 | Final | Zid de clipuri, numele și clipescu.ro | | Filmezi o dată. Clipperii te duc peste tot. |
+| 1:22–1:31 | De la public la clipper | Cardul unui invitat din clasament (Mara, locul 13, 50 de puncte), butonul „Fă-ți cont”, e-mail și parolă, apoi același card cu eticheta „Clipper”, cu locul și punctele neschimbate | Punctele rămân ale lui | Cine a intrat ca invitat își face cont în câteva secunde și devine clipper. Locul și punctele rămân aceleași. |
+| 1:31–1:43 | Analytics | Rețeta fiecărui artist, harta și ora cea mai bună | Știi ce postezi mai departe | Compania vede ce moment, ce durată, ce oră și ce oraș merg la fiecare artist. |
+| 1:43–1:50 | Final | Zid de clipuri, numele și clipescu.ro | | Filmezi o dată. Clipperii te duc peste tot. |
 
 ## Ce e real și ce e demonstrativ
 
