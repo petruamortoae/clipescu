@@ -1,9 +1,19 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { FilmStage } from "@/components/cinematic/film-stage";
 import { Button } from "@/components/ui/button";
+import { LandingSections } from "./sections";
 
-// Opening scene only: section 1 of the landing page (shared PRD section 7).
-// Owner of the remaining sections: Alex (PRD 03, A5.1). Add them after FilmStage.
+const title = "Clipescu: clipuri plătite cu artiștii tăi";
+const description = "Alege o campanie, editează un clip cu artistul preferat și publică-l după aprobare. Câștigi la vizualizări verificate și strângi puncte pentru bilete.";
+
+export const metadata: Metadata = {
+  title: { absolute: title },
+  description,
+  openGraph: { type: "website", locale: "ro_RO", siteName: "Clipescu", title, description },
+};
+
 export default function HomePage() {
   return (
     <main>
@@ -32,7 +42,7 @@ export default function HomePage() {
           </h1>
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-8">
             <Button asChild size="lg" className="w-fit">
-              <Link href="/inregistrare">Începe să tai</Link>
+              <Link href="/inregistrare">Începe acum</Link>
             </Button>
             <p className="max-w-lg text-pretty text-text/80 sm:text-lg">
               Artiștii și festivalurile îți dau filmările. Tu scoți momentul pe care îl dă toată
@@ -41,6 +51,11 @@ export default function HomePage() {
           </div>
         </div>
       </FilmStage>
+      <Suspense fallback={
+        <p role="status" className="py-8 text-center text-muted">Se încarcă datele campaniilor…</p>
+      }>
+        <LandingSections />
+      </Suspense>
     </main>
   );
 }
