@@ -14,6 +14,9 @@ type ClipToRender = {
   hook_text: string | null;
 };
 
+/** Upload attempts when nobody waits: about two minutes of a bad network. */
+const PATIENT_UPLOADS = 15;
+
 export type ClipPaths = { path_clean: string; path_captioned: string; thumbnail_path: string };
 
 /**
@@ -42,21 +45,26 @@ export async function renderAndUpload(
       path_captioned: `${folder}/captioned.mp4`,
       thumbnail_path: `${folder}/thumbnail.jpg`,
     };
-    const uploadPlayable = () =>
+    const uploadPlayable = (attempts?: number) =>
       Promise.all([
-        uploadClipFile(rendered.captioned, paths.path_captioned),
-        uploadClipFile(rendered.thumbnail, paths.thumbnail_path),
+        uploadClipFile(rendered.captioned, paths.path_captioned, attempts),
+        uploadClipFile(rendered.thumbnail, paths.thumbnail_path, attempts),
       ]);
     if (onPlayable) {
       await uploadPlayable();
       await onPlayable({ path_captioned: paths.path_captioned, thumbnail_path: paths.thumbnail_path });
       // The clip is already out, so this waits about two minutes for the network.
-      await uploadClipFile(rendered.clean, paths.path_clean, 15);
+      await uploadClipFile(rendered.clean, paths.path_clean, PATIENT_UPLOADS);
     } else {
-      await Promise.all([uploadPlayable(), uploadClipFile(rendered.clean, paths.path_clean)]);
+      // Nobody watches the screen for a library clip: better late than failed.
+      await Promise.all([
+        uploadPlayable(PATIENT_UPLOADS),
+        uploadClipFile(rendered.clean, paths.path_clean, PATIENT_UPLOADS),
+      ]);
     }
     return paths;
   } finally {
-    await rm(rendered.dir, { recursive: true, force: true });
+    // A leftover temp folder must not hide the real error, or fail a finished clip.
+    await rm(rendered.dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   }
 }

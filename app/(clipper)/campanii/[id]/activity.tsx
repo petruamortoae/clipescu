@@ -1,34 +1,58 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { listen } from "@/lib/supabase/listen";
 import type { CampaignDetails } from "../data";
+
+/** The ranking of the campaign is refreshed at most this often. */
+const RANKING_EVERY_MS = 12_000;
 
 // Keep the subscription mounted when the user switches tabs. Refresh from the
 // server instead of trusting realtime payloads for downloads, limits or verdicts.
 export function CampaignActivity({ campaignId, details }: { campaignId: string; details: CampaignDetails }) {
   const router = useRouter();
-  const { clipperId, nextCheckMs, promptCount, dayEnd } = details;
+  const { clipperId, nextCheckMs, promptAttempts, dayEnd } = details;
   const waiting = details.requests.some((row) => row.status !== "failed") ||
     details.submissions.some((row) => row.status === "uploaded" || row.status === "reviewing");
   const watching = waiting || details.submissions.some((row) => row.status === "human_review");
   const rankedIds = details.standings.map((row) => row.clipper_id).join(",");
+  // Survives the effect running again when the order of the ranking changes.
+  const lastRanking = useRef(0);
+  // A change that still waits for its refresh. In a ref for the same reason: the refresh
+  // itself can change the order, and the new effect must not forget what the old one owed.
+  const rankingChanged = useRef(false);
   useEffect(() => {
     const ranked = new Set(rankedIds.split(","));
     let timer: number | undefined;
-    const refresh = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => router.refresh(), 150);
+    // The simulator moves clipper_stats every 2 s. The whole page renders again on a
+    // refresh, so the ranking follows at most once in RANKING_EVERY_MS, never in a hidden tab.
+    const run = () => {
+      timer = undefined;
+      if (document.hidden || !rankingChanged.current) return;
+      rankingChanged.current = false;
+      lastRanking.current = Date.now();
+      router.refresh();
     };
+    const refresh = () => {
+      rankingChanged.current = true;
+      if (document.hidden || timer !== undefined) return;
+      timer = window.setTimeout(run, Math.max(150, lastRanking.current + RANKING_EVERY_MS - Date.now()));
+    };
+    // Back in the tab: one refresh, only if something moved meanwhile.
+    const visible = () => { if (rankingChanged.current) refresh(); };
+    // Left over from the effect before this one.
+    if (rankingChanged.current) refresh();
     const leave = listen((db) => db.channel("ranking:" + campaignId)
       .on("postgres_changes", {
         event: "*", schema: "public", table: "clipper_stats", filter: "campaign_id=eq." + campaignId,
       }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "clipper_achievements" },
         ({ new: row }) => { if ("clipper_id" in row && ranked.has(String(row.clipper_id))) refresh(); }));
+    document.addEventListener("visibilitychange", visible);
     return () => {
       window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visible);
       leave();
     };
   }, [router, campaignId, rankedIds]);
@@ -84,10 +108,10 @@ export function CampaignActivity({ campaignId, details }: { campaignId: string; 
 
   useEffect(() => {
     const untilReset = Date.parse(dayEnd) - Date.now();
-    if (!promptCount || untilReset <= 0) return;
+    if (!promptAttempts || untilReset <= 0) return;
     const timeout = window.setTimeout(() => router.refresh(), untilReset + 1000);
     return () => window.clearTimeout(timeout);
-  }, [promptCount, dayEnd, router]);
+  }, [promptAttempts, dayEnd, router]);
 
   return null;
 }

@@ -1,24 +1,30 @@
-// Job runner. One process, one job at a time, on the laptop with ffmpeg and the
-// OpenAI key: npm run worker
+// Job runner. One process with two lanes, one job at a time in each, on the laptop
+// with ffmpeg and the OpenAI key: npm run worker
 import { createServer } from "node:net";
 import { ZodError } from "zod";
 import { JobError } from "@/lib/ai/errors";
 import { dayString } from "@/lib/points/rules";
 import { settlePast } from "@/lib/points/settle";
 import type { Enums, Json, Tables } from "@/types/database";
+import { releasingFiles } from "./cache";
 import { db, must, write } from "./db";
 import { handleAnalyzeComments } from "./handlers/analyze-comments";
 import { handleAutoClip } from "./handlers/auto-clip";
 import { clipPayload, handlePromptClip } from "./handlers/prompt-clip";
 import { handleReviewSubmission, sendToHuman } from "./handlers/review-submission";
 import { sourcePayload, handleTranscribe } from "./handlers/transcribe";
+import { tickSimulator } from "./sim";
+import { isStopping, requestStop } from "./stop";
 
 const POLL_MS = 2000;
 /** Held while the worker runs, so a second one on this laptop stops at once. */
 const LOCK_PORT = 47811;
 
-// Jobs of other types stay queued until their phase is built.
-const handlers: Partial<Record<Enums<"job_type_t">, (payload: Json) => Promise<void>>> = {
+type JobType = Enums<"job_type_t">;
+
+// Jobs of other types stay queued until their phase is built. A handler may return
+// a note for the company: the job is done, but not all of it worked.
+const handlers: Partial<Record<JobType, (payload: Json) => Promise<string | void>>> = {
   transcribe: handleTranscribe,
   auto_clip: handleAutoClip,
   prompt_clip: handlePromptClip,
@@ -26,25 +32,26 @@ const handlers: Partial<Record<Enums<"job_type_t">, (payload: Json) => Promise<v
   analyze_comments: handleAnalyzeComments,
 };
 
-/** A clipper waits in front of the screen for these, so they go before the others. */
-const LIVE: Enums<"job_type_t">[] = ["prompt_clip", "review_submission"];
+/**
+ * A clipper waits in front of the screen for the live jobs, so they have their own
+ * lane: a company upload that takes minutes never stands in front of them.
+ */
+const LANES: Record<"live" | "long", JobType[]> = {
+  live: ["prompt_clip", "review_submission"],
+  long: ["transcribe", "auto_clip", "analyze_comments"],
+};
 
-/** Takes the oldest queued job, live ones first, and marks it as running. */
-async function claim(): Promise<Tables<"jobs"> | null> {
-  const oldest = (types: Enums<"job_type_t">[]) =>
-    must(() =>
-      db
-        .from("jobs")
-        .select("id")
-        .eq("status", "queued")
-        .in("type", types)
-        .order("created_at")
-        .limit(1),
-    );
-  const [next] = [
-    ...(await oldest(LIVE)),
-    ...(await oldest(Object.keys(handlers) as Enums<"job_type_t">[])),
-  ];
+/** Takes the oldest queued job of a lane and marks it as running. */
+async function claim(types: JobType[]): Promise<Tables<"jobs"> | null> {
+  const [next] = await must(() =>
+    db
+      .from("jobs")
+      .select("id")
+      .eq("status", "queued")
+      .in("type", types)
+      .order("created_at")
+      .limit(1),
+  );
   if (!next) return null;
   // The status filter makes the claim atomic, if a second worker ever runs. One
   // attempt only: if the answer is lost, the job is taken back and claimed again.
@@ -103,31 +110,49 @@ async function runJob(job: Tables<"jobs">): Promise<void> {
   console.log(`> ${label} started`);
 
   let message: string | null = null;
+  let failed = false;
   try {
-    await handlers[job.type]!(job.payload);
-    console.log(`< ${label} done in ${seconds()}`);
+    // The cached sources the handler takes stay on disk until it ends.
+    const note = await releasingFiles(() => handlers[job.type]!(job.payload));
+    console.log(`< ${label} done in ${seconds()}${note ? `: ${note}` : ""}`);
+    if (note) message = note;
   } catch (error) {
+    if (isStopping()) {
+      // Ctrl+C also ends the ffmpeg of this job. Nothing is wrong with the job: it
+      // goes back in the queue and the handlers continue where they stopped.
+      console.log(`- ${label} put back in the queue after ${seconds()}`);
+      await write(
+        () => db.from("jobs").update({ status: "queued", started_at: null }).eq("id", job.id),
+        Infinity,
+      );
+      return;
+    }
+    failed = true;
     message = describe(error);
     console.error(`! ${label} failed after ${seconds()}:`, error);
     await markFailed(job).catch((reason) => console.error("  row not marked as failed:", reason));
   }
   const result = {
-    status: message === null ? ("done" as const) : ("failed" as const),
+    status: failed ? ("failed" as const) : ("done" as const),
     error: message,
     finished_at: new Date().toISOString(),
   };
-  // Waits as long as the network is down: nothing else could run meanwhile, and a
-  // lost result would repeat the whole job.
+  // Waits as long as the network is down: nothing else of this lane could run
+  // meanwhile, and a lost result would repeat the whole job.
   await write(() => db.from("jobs").update(result).eq("id", job.id), Infinity);
 }
 
-/** Only one worker runs, so a job that is "running" while the loop is idle was cut off. */
-async function takeBackInterrupted(): Promise<void> {
+/**
+ * Only one worker runs, so a job that is "running" while its lane is idle was cut
+ * off. Only the types of that lane: the other lane may be in the middle of a job.
+ */
+async function takeBackInterrupted(types: JobType[]): Promise<void> {
   const interrupted = await must(() =>
     db
       .from("jobs")
       .update({ status: "queued", started_at: null })
       .eq("status", "running")
+      .in("type", types)
       .select("id"),
   );
   if (interrupted.length) console.log(`Took back ${interrupted.length} interrupted jobs`);
@@ -148,7 +173,7 @@ function onlyOne(): Promise<void> {
 
 let settledOn = "";
 let settleAfter = 0;
-/** At 00:00 in Bucharest, and once after a start. The loop comes back every 2 seconds. */
+/** At 00:00 in Bucharest, and once after a start. The live lane comes back every 2 seconds. */
 async function settleAtMidnight(): Promise<void> {
   const today = dayString(new Date());
   if (today === settledOn || Date.now() < settleAfter) return;
@@ -163,24 +188,21 @@ async function settleAtMidnight(): Promise<void> {
   }
 }
 
-async function main() {
-  await onlyOne();
-  let stopping = false;
-  process.on("SIGINT", () => {
-    if (stopping) process.exit(1);
-    stopping = true;
-    console.log("Stopping after the current job. Press Ctrl+C again to stop now.");
-  });
+const pause = () => new Promise((resolve) => setTimeout(resolve, POLL_MS));
 
-  console.log(`Worker ready (${Object.keys(handlers).join(", ")}). Waiting for jobs.`);
+/** One job after the other, of the given types only. */
+async function runLane(name: keyof typeof LANES): Promise<void> {
+  const types = LANES[name];
   // After a start and after every error, a job may have been left behind.
   let recover = true;
-  while (!stopping) {
+  while (!isStopping()) {
     try {
-      if (recover) await takeBackInterrupted();
+      if (recover) await takeBackInterrupted(types);
       recover = false;
-      await settleAtMidnight();
-      const job = await claim();
+      // In one lane only, so the day is never settled twice at once. The live one
+      // is never busy for long.
+      if (name === "live") await settleAtMidnight();
+      const job = await claim(types);
       if (job) {
         await runJob(job);
         continue;
@@ -188,10 +210,30 @@ async function main() {
     } catch (error) {
       // Usually the network.
       recover = true;
-      console.error("Worker loop:", error instanceof Error ? error.message : error);
+      console.error(`Worker lane ${name}:`, error instanceof Error ? error.message : error);
     }
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    await pause();
   }
+}
+
+/** The view simulator, beside the lanes: a long job must not freeze the leaderboard. */
+async function runSimulator(): Promise<void> {
+  while (!isStopping()) {
+    await tickSimulator();
+    await pause();
+  }
+}
+
+async function main() {
+  await onlyOne();
+  process.on("SIGINT", () => {
+    if (isStopping()) process.exit(1);
+    requestStop();
+    console.log("Stopping after the current jobs. Press Ctrl+C again to stop now.");
+  });
+
+  console.log(`Worker ready (${Object.keys(handlers).join(", ")}). Waiting for jobs.`);
+  await Promise.all([runLane("live"), runLane("long"), runSimulator()]);
 }
 
 void main();

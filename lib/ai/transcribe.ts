@@ -7,8 +7,12 @@ import { punctuate, snapToSilences } from "./sentences";
 
 export type Segment = { start: number; end: number; text: string };
 export type Word = { start: number; end: number; word: string };
-/** Shape of source_videos.transcript. Words carry their punctuation. */
-export type Transcript = { segments: Segment[]; words: Word[] };
+/**
+ * Shape of source_videos.transcript. Words carry their punctuation. `language` is
+ * the ISO 639-1 code; transcripts made before the language was detected have none
+ * and are Romanian.
+ */
+export type Transcript = { segments: Segment[]; words: Word[]; language?: string };
 
 // The audio is cut at pauses and the pieces run in parallel: much faster than one
 // long request, and word times drift less. A piece never passes 10 minutes, which
@@ -16,6 +20,39 @@ export type Transcript = { segments: Segment[]; words: Word[] };
 const PIECE_SECONDS = 75;
 const MAX_PIECE_SECONDS = 600;
 const PARALLEL_REQUESTS = 5;
+/** A few words over music say little about the language. */
+const MIN_DETECT_WORDS = 8;
+
+// Whisper names the detected language in English; the request wants the code.
+const LANGUAGE_CODES: Record<string, string> = {
+  romanian: "ro", moldavian: "ro", moldovan: "ro", english: "en", french: "fr", german: "de",
+  spanish: "es", italian: "it", portuguese: "pt", dutch: "nl", hungarian: "hu", bulgarian: "bg",
+  ukrainian: "uk", russian: "ru", serbian: "sr", polish: "pl", greek: "el", turkish: "tr",
+};
+
+/** The code for a language named by Whisper. Undefined when it is not in the list. */
+export function languageCode(name: string | undefined): string | undefined {
+  const key = name?.trim().toLowerCase();
+  if (!key) return undefined;
+  if (Object.hasOwn(LANGUAGE_CODES, key)) return LANGUAGE_CODES[key];
+  return Object.values(LANGUAGE_CODES).includes(key) ? key : undefined;
+}
+
+/** The code a piece detected, when it has enough words to be believed. */
+export function heardLanguage(piece: { words: unknown[]; detected?: string }): string | undefined {
+  return piece.words.length >= MIN_DETECT_WORDS ? languageCode(piece.detected) : undefined;
+}
+
+/**
+ * The language of the file, from what the believable pieces heard so far, in
+ * order. Undefined while one more piece is needed. Romanian is the usual case and
+ * is taken at once; anything else needs a second piece, which then decides: it
+ * either agrees, or says Romanian, or is the later of two foreign guesses.
+ */
+export function settleLanguage(heard: string[], pieces: number): string | undefined {
+  if (heard[0] === "ro" || pieces === 1) return heard[0];
+  return heard[1];
+}
 
 /** Start times of the pieces. Cuts fall in the middle of a pause. */
 export function cutPoints(duration: number, silences: Silence[]): number[] {
@@ -38,10 +75,16 @@ export function cutPoints(duration: number, silences: Silence[]): number[] {
 }
 
 /**
- * Speech to text for a video or audio file, in Romanian. `names` are spellings
- * the model should know, for example the artist and the track.
+ * Speech to text for a video or audio file. `names` are spellings the model should
+ * know, for example the artist and the track. Without `language` (an ISO 639-1
+ * code) the pieces go one at a time until the language is settled, then the rest
+ * follow in parallel. No piece keeps a language of its own.
  */
-export async function transcribe(file: string, names: string[] = []): Promise<Transcript> {
+export async function transcribe(
+  file: string,
+  names: string[] = [],
+  language?: string,
+): Promise<Transcript> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "clipescu-audio-"));
   try {
     await ffmpeg(
@@ -52,23 +95,49 @@ export async function transcribe(file: string, names: string[] = []): Promise<Tr
     const silences = await findSilences(audio);
     const points = cutPoints(await probeDuration(audio), silences);
 
+    // TRANSCRIBE_LANGUAGE in .env.local is the switch for a night when detection is wrong.
+    let spoken = language || process.env.TRANSCRIBE_LANGUAGE || undefined;
     const parts: Transcript[] = [];
     const queue = [...points.entries()];
-    const next = async (): Promise<void> => {
-      for (let item = queue.shift(); item; item = queue.shift()) {
-        const [index, offset] = item;
-        const piece = `piece${index}.mp3`;
-        const until = points[index + 1];
-        const range = ["-ss", String(offset), ...(until ? ["-to", String(until)] : [])];
-        await ffmpeg([...range, "-i", "audio.mp3", "-b:a", "64k", piece], dir);
-        const part = await callApi(await readFile(path.join(dir, piece)), names);
-        const shift = <T extends { start: number; end: number }>(value: T): T => ({
-          ...value,
-          start: value.start + offset,
-          end: value.end + offset,
-        });
-        parts[index] = { segments: part.segments.map(shift), words: part.words.map(shift) };
+    const transcribePiece = async ([index, offset]: [number, number]): Promise<Piece> => {
+      const piece = `piece${index}.mp3`;
+      const until = points[index + 1];
+      const range = ["-ss", String(offset), ...(until ? ["-to", String(until)] : [])];
+      await ffmpeg([...range, "-i", "audio.mp3", "-b:a", "64k", piece], dir);
+      const part = await callApi(await readFile(path.join(dir, piece)), names, spoken);
+      const shift = <T extends { start: number; end: number }>(value: T): T => ({
+        ...value,
+        start: value.start + offset,
+        end: value.end + offset,
+      });
+      parts[index] = { segments: part.segments.map(shift), words: part.words.map(shift) };
+      return part;
+    };
+    // Until the language is known the pieces go one at a time. Left alone, each
+    // piece would guess, and one with little speech guesses wrong.
+    if (!spoken) {
+      const guesses: (string | undefined)[] = [];
+      const heard: string[] = [];
+      let settled: string | undefined;
+      while (!settled && queue.length) {
+        const part = await transcribePiece(queue.shift()!);
+        guesses.push(languageCode(part.detected));
+        const code = heardLanguage(part);
+        if (code) heard.push(code);
+        settled = settleLanguage(heard, points.length);
       }
+      // No second piece to confirm it: the one that spoke is all there is to go by.
+      // Nothing believable at all: Romanian, as before the detection.
+      spoken = settled ?? heard[0] ?? "ro";
+      // A piece that guessed something else is written in the wrong language: once
+      // more, with the others.
+      const again = [...points.entries()].filter(
+        ([index]) => index < guesses.length && guesses[index] !== spoken,
+      );
+      queue.unshift(...again);
+    }
+    const next = async (): Promise<void> => {
+      for (let item = queue.shift(); item; item = queue.shift()) await transcribePiece(item);
     };
     const runs = await Promise.allSettled(
       Array.from({ length: PARALLEL_REQUESTS }, () =>
@@ -88,6 +157,7 @@ export async function transcribe(file: string, names: string[] = []): Promise<Tr
       end: Math.round(value.end * 100) / 100,
     });
     return {
+      ...(spoken ? { language: spoken } : {}),
       segments: parts.flatMap((part) => part.segments).map(rounded),
       words: snapToSilences(parts.flatMap((part) => part.words), silences).map(rounded),
     };
@@ -97,7 +167,14 @@ export async function transcribe(file: string, names: string[] = []): Promise<Tr
   }
 }
 
-async function callApi(audio: Buffer<ArrayBuffer>, names: string[]): Promise<Transcript> {
+type Piece = { segments: Segment[]; words: Word[]; /** As Whisper names it: "romanian". */ detected?: string };
+
+/** Without `language` Whisper detects it from the first 30 seconds. */
+async function callApi(
+  audio: Buffer<ArrayBuffer>,
+  names: string[],
+  language: string | undefined,
+): Promise<Piece> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new JobError("Lipsește OPENAI_API_KEY din .env.local pe laptopul cu workerul.");
 
@@ -106,14 +183,16 @@ async function callApi(audio: Buffer<ArrayBuffer>, names: string[]): Promise<Tra
     form.append("file", new Blob([audio], { type: "audio/mpeg" }), "audio.mp3");
     // Only whisper-1 returns word timestamps.
     form.append("model", process.env.TRANSCRIBE_MODEL || "whisper-1");
-    form.append("language", "ro");
+    if (language) form.append("language", language);
     form.append("response_format", "verbose_json");
     form.append("timestamp_granularities[]", "word");
     form.append("timestamp_granularities[]", "segment");
-    form.append(
-      "prompt",
-      ["Vorbire în română, cu diacritice și punctuație.", ...names.map((name) => `${name}.`)].join(" "),
-    );
+    // A Romanian prompt would pull other languages, and the detection, towards Romanian.
+    const prompt = [
+      ...(language === "ro" ? ["Vorbire în română, cu diacritice și punctuație."] : []),
+      ...names.map((name) => `${name}.`),
+    ].join(" ");
+    if (prompt) form.append("prompt", prompt);
 
     let status: number | undefined;
     let reason: string;
@@ -126,12 +205,13 @@ async function callApi(audio: Buffer<ArrayBuffer>, names: string[]): Promise<Tra
       });
       if (response.ok) {
         const data = (await response.json()) as Partial<Transcript>;
+        const detected = language ? undefined : data.language;
         const segments = (data.segments ?? []).map(({ start, end, text }) => ({
           start,
           end,
           text: text.trim(),
         }));
-        return { segments, words: punctuate(data.words ?? [], segments) };
+        return { segments, words: punctuate(data.words ?? [], segments), detected };
       }
       status = response.status;
       reason = (await response.text()).slice(0, 300);

@@ -18,7 +18,9 @@ export async function regenerateBrief(input: string): Promise<{ error: string | 
   if (!campaign) return failed;
 
   const payload = { artist_slug: slug, company_id: campaign.company_id };
-  const { data: open } = await supabase
+  // Service role from here: the campaign above proves the company, and users cannot queue jobs.
+  const admin = createAdminClient();
+  const { data: open } = await admin
     .from("jobs")
     .select("id")
     .eq("type", "analyze_comments")
@@ -26,7 +28,7 @@ export async function regenerateBrief(input: string): Promise<{ error: string | 
     .in("status", RUNNING)
     .limit(1);
   if (open?.length) return { error: null };
-  const { error } = await supabase.from("jobs").insert({ type: "analyze_comments", payload });
+  const { error } = await admin.from("jobs").insert({ type: "analyze_comments", payload });
   return error ? failed : { error: null };
 }
 

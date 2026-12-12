@@ -30,7 +30,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           {signup && (
             <label className="block space-y-2 text-sm font-medium">
               <span>Nume afișat</span>
-              <Input name="displayName" autoComplete="nickname" value={name} required
+              <Input name="displayName" autoComplete="nickname" value={name} required minLength={2} maxLength={40}
                 onChange={(event) => setName(event.target.value)} className="h-12 text-base"
                 aria-invalid={!!state.errors?.displayName} aria-describedby="name-error" />
               <span id="name-error" role="alert" className="block text-danger">{state.errors?.displayName?.[0]}</span>

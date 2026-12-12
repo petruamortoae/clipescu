@@ -55,8 +55,8 @@ function ReviewDetails({ row }: { row: Submission }) {
 
 const SOURCE_MS = 8000;
 
-function SubmissionCard({ row, campaignId, unlocked, index }: {
-  row: Submission; campaignId: string; unlocked: boolean; index: number;
+function SubmissionCard({ row, campaignId, unlocked, index, demo }: {
+  row: Submission; campaignId: string; unlocked: boolean; index: number; demo: boolean;
 }) {
   const [message, setMessage] = useState("");
   const [pending, start] = useTransition();
@@ -143,13 +143,16 @@ function SubmissionCard({ row, campaignId, unlocked, index }: {
         {row.status === "approved" && unlocked && (
           <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="min-w-0 flex-1 space-y-2 text-sm">
-              <span>Linkul postării</span>
-              <Input required type="url" name="postUrl" placeholder="https://…" className="h-12 text-base" />
+              <span>{demo ? "Linkul postării (opțional)" : "Linkul postării"}</span>
+              <Input required={!demo} type="url" name="postUrl" placeholder="https://…" className="h-12 text-base" />
             </label>
             <Button type="submit" className="min-h-12" disabled={pending}>
               {pending ? "Se salvează…" : "Am postat"}
             </Button>
           </form>
+        )}
+        {row.status === "approved" && unlocked && demo && (
+          <p className="text-sm text-muted">În demo, postarea e simulată.</p>
         )}
         {row.status === "posted" && row.post_url && /^https?:\/\//i.test(row.post_url) && (
           <a href={row.post_url} target="_blank" rel="noopener noreferrer"
@@ -165,7 +168,7 @@ function SubmissionCard({ row, campaignId, unlocked, index }: {
   );
 }
 
-export function MyClips({ campaign, details }: { campaign: Campaign; details: CampaignDetails }) {
+export function MyClips({ campaign, details, demo }: { campaign: Campaign; details: CampaignDetails; demo: boolean }) {
   return (
     <div className="space-y-4">
       <UploadForm campaign={campaign} details={details} />
@@ -173,7 +176,7 @@ export function MyClips({ campaign, details }: { campaign: Campaign; details: Ca
         <ul className="space-y-4">
           {details.submissions.map((row, index) => (
             <li key={row.id}>
-              <SubmissionCard row={row} index={index} campaignId={campaign.id} unlocked={details.status === "accepted"} />
+              <SubmissionCard row={row} index={index} campaignId={campaign.id} unlocked={details.status === "accepted"} demo={demo} />
             </li>
           ))}
         </ul>

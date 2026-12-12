@@ -135,6 +135,10 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
   const dayStart = Date.parse(start);
   const dayEnd = Date.parse(end);
   const nextCheck = [...prompts.values(), ...reviews.values()].filter((ms) => ms > 0);
+  const today = own.filter((row) => {
+    const time = Date.parse(row.created_at ?? "");
+    return time >= dayStart && time < dayEnd;
+  });
 
   // Same rule as the bonus at the end of the campaign (shared PRD, section 27.4).
   const scored = standings.data.filter((row) => row.approved_clips > 0);
@@ -144,10 +148,9 @@ export async function getCampaignDetails(db: Client, id: string, viewer: Viewer)
   return {
     clipperId: clipper?.id ?? null,
     aboveMedian: own_score !== undefined && middle !== null && own_score > middle,
-    promptCount: own.filter((row) => {
-      const time = Date.parse(row.created_at ?? "");
-      return time >= dayStart && time < dayEnd;
-    }).length,
+    // Same counting as nextSlot: a failed request is an attempt, but it does not use up the day.
+    promptCount: today.filter((row) => row.status !== "failed").length,
+    promptAttempts: today.length,
     dayEnd: end,
     nextCheckMs: nextCheck.length ? Math.min(...nextCheck) : null,
     requests: pending.map((row) => ({

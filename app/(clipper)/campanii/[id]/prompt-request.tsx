@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import type { CampaignDetails } from "../data";
 import { requestClip } from "./actions";
-import { MAX_PROMPT_LENGTH, PROMPT_LIMIT, PROMPT_LIMIT_MESSAGE, SLOW_JOB_MESSAGE } from "./workflow";
+import { MAX_PROMPT_LENGTH, PROMPT_ATTEMPT_LIMIT, PROMPT_ATTEMPT_MESSAGE, PROMPT_LIMIT, PROMPT_LIMIT_MESSAGE, SLOW_PROMPT_MESSAGE } from "./workflow";
 
 const STEPS = ["În așteptare", "Alegem momentele", "Lipim colajul"];
 
@@ -31,7 +31,9 @@ export function PromptRequest({ campaignId, details }: { campaignId: string; det
   const [busy, start] = useTransition();
   const field = useRef<HTMLTextAreaElement>(null);
   const accepted = details.status === "accepted";
-  const limited = details.promptCount >= PROMPT_LIMIT;
+  // The server checks the ceiling of attempts first, so its message wins here too.
+  const exhausted = details.promptAttempts >= PROMPT_ATTEMPT_LIMIT;
+  const limited = exhausted || details.promptCount >= PROMPT_LIMIT;
   const disabled = !accepted || !details.clips.length || limited || busy;
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -72,7 +74,7 @@ export function PromptRequest({ campaignId, details }: { campaignId: string; det
           {!accepted ? (
             <p className="text-sm text-muted">Poți cere un colaj după ce ești acceptat în campanie.</p>
           ) : limited ? (
-            <p className="text-sm text-warn" role="status">{PROMPT_LIMIT_MESSAGE}</p>
+            <p className="text-sm text-warn" role="status">{exhausted ? PROMPT_ATTEMPT_MESSAGE : PROMPT_LIMIT_MESSAGE}</p>
           ) : !details.clips.length && (
             <p className="text-sm text-muted">Vei putea cere un colaj după ce apare primul material aprobat.</p>
           )}
@@ -86,7 +88,7 @@ export function PromptRequest({ campaignId, details }: { campaignId: string; det
               <Card className="h-full items-start">
                 {row.status === "failed" ? <StatusBadge status="failed" /> : <Making step={row.step} />}
                 <p className="wrap-anywhere">{row.prompt}</p>
-                {row.delayed && <p className="text-sm text-warn">{SLOW_JOB_MESSAGE}</p>}
+                {row.delayed && <p className="text-sm text-warn">{SLOW_PROMPT_MESSAGE}</p>}
                 {row.status === "failed" && (
                   <>
                     <p className="wrap-anywhere text-sm text-danger">{row.reason?.trim() || "Nu am putut face colajul. Descrie alte momente din filmare."}</p>

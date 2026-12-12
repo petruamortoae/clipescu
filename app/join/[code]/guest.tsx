@@ -88,7 +88,9 @@ export function Guest({ campaign, clips, identity, joined, posted, initial }: Pr
     event.preventDefault();
     if (pending) return;
     const nickname = (identity?.name ?? String(new FormData(event.currentTarget).get("nickname") ?? "")).trim();
-    if (nickname.length < 2 || nickname.length > 20) return setMessage("Alege un pseudonim de la 2 la 20 de caractere.");
+    // In characters, as the server counts: a refused name must not create the guest account.
+    const length = [...nickname].length;
+    if (length < 2 || length > 20) return setMessage("Alege un pseudonim de la 2 la 20 de caractere.");
     setMessage("");
     start(async () => {
       try {

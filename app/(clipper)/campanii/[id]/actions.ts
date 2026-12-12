@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { homeForRole } from "@/lib/supabase/roles";
 import { createClient } from "@/lib/supabase/server";
 import { getViewer, mediaUrl, rowId } from "../data";
-import { MAX_PROMPT_LENGTH, VIDEO_HINT, videoExtension } from "./workflow";
+import { GUEST_MESSAGE, MAX_PROMPT_LENGTH, VIDEO_HINT, videoExtension } from "./workflow";
 import { campaignHour, nextSlot } from "./workflow-server";
 
 async function campaignAccess(campaignId: string) {
@@ -16,14 +16,17 @@ async function campaignAccess(campaignId: string) {
   if (!viewer) redirect("/login");
   if (viewer.role !== "clipper") redirect(homeForRole(viewer.role));
 
-  const [campaign, member] = await Promise.all([
+  const [campaign, member, session] = await Promise.all([
     db.from("campaigns").select("id, requires_approval, daily_submission_cap")
       .eq("id", campaignId).eq("status", "live").maybeSingle(),
     db.from("campaign_members").select("status")
       .eq("campaign_id", campaignId).eq("clipper_id", viewer.id).maybeSingle(),
+    db.auth.getClaims(),
   ]);
   if (campaign.error || !campaign.data || member.error) return null;
-  return { db, viewer, campaign: campaign.data, member: member.data };
+  // The token says who is a QR guest: profiles.is_guest is written by the account itself.
+  const guest = !!session.data?.claims.is_anonymous;
+  return { db, viewer, campaign: campaign.data, member: member.data, guest };
 }
 
 const application = z.object({ campaignId: rowId, note: z.string().trim().optional() });
@@ -82,16 +85,23 @@ const locked = "Trebuie să fii acceptat în această campanie.";
 const conflict = "O altă cerere a fost salvată între timp. Verifică lista și încearcă din nou.";
 type Access = NonNullable<Awaited<ReturnType<typeof campaignAccess>>>;
 
+/** Only for the message: campaignAccess refuses an ended campaign the same as a missing one. */
+async function campaignEnded(campaignId: string) {
+  const db = await createClient();
+  const { data } = await db.from("campaigns").select("id").eq("id", campaignId).eq("status", "ended").maybeSingle();
+  return !!data;
+}
+
 async function enqueue(access: Access, type: "prompt_clip" | "review_submission", id: string) {
-  const { db, viewer, campaign } = access;
+  const { viewer, campaign } = access;
   const jobId = crypto.randomUUID();
   const prompt = type === "prompt_clip";
   const payload = prompt ? { library_clip_id: id } : { submission_id: id };
-  // No returning clause: clippers have INSERT access to jobs, but cannot read them.
-  const { error } = await db.from("jobs").insert({ id: jobId, type, payload });
+  // Service role: the callers checked the membership and the daily limit, RLS cannot.
+  const admin = createAdminClient();
+  const { error } = await admin.from("jobs").insert({ id: jobId, type, payload });
   if (error) {
     // A lost response can mean a committed insert. Check before compensating.
-    const admin = createAdminClient();
     const saved = await admin.from("jobs").select("id").eq("id", jobId).maybeSingle();
     if (saved.error) {
       revalidatePath("/campanii/" + campaign.id);
@@ -122,6 +132,7 @@ export async function requestClip(input: z.infer<typeof promptRequest>) {
   const { campaignId, prompt } = parsed.data;
   const access = await campaignAccess(campaignId);
   if (!access || access.member?.status !== "accepted") return locked;
+  if (access.guest) return GUEST_MESSAGE;
   const { db, viewer, campaign } = access;
   const [source, slot] = await Promise.all([
     db.from("library_clips").select("source_video_id").eq("campaign_id", campaignId)
@@ -130,7 +141,8 @@ export async function requestClip(input: z.infer<typeof promptRequest>) {
   ]);
   if ("error" in slot) return slot.error;
   if (source.error || !source.data) return "Vei putea cere un colaj după ce apare primul material aprobat.";
-  const { error } = await db.from("library_clips").insert({
+  // Service role, after the checks above: a direct insert would skip the daily limit.
+  const { error } = await createAdminClient().from("library_clips").insert({
     id: slot.id, campaign_id: campaignId, source_video_id: source.data.source_video_id,
     origin: "prompt", requested_by: viewer.id, prompt, status: "pending",
   });
@@ -143,6 +155,7 @@ export async function checkUpload(campaignId: string) {
   if (!rowId.safeParse(campaignId).success) return locked;
   const access = await campaignAccess(campaignId);
   if (!access || access.member?.status !== "accepted") return locked;
+  if (access.guest) return GUEST_MESSAGE;
   const slot = await nextSlot(access.db, campaignId, access.viewer.id, "review_submission", access.campaign.daily_submission_cap);
   return "error" in slot ? slot.error : null;
 }
@@ -159,6 +172,7 @@ export async function submitVideo(input: z.infer<typeof finalVideo>) {
   const { campaignId, fileId, extension, caption, platform, libraryClipId } = parsed.data;
   const access = await campaignAccess(campaignId);
   if (!access || access.member?.status !== "accepted") return locked;
+  if (access.guest) return GUEST_MESSAGE;
   const { db, viewer, campaign } = access;
   const directory = campaignId + "/" + viewer.id;
   const filename = fileId + "." + extension;
@@ -188,7 +202,8 @@ export async function submitVideo(input: z.infer<typeof finalVideo>) {
 
   const slot = await nextSlot(db, campaignId, viewer.id, "review_submission", campaign.daily_submission_cap);
   if ("error" in slot) return slot.error;
-  const { error } = await db.from("submissions").insert({
+  // Service role, after the checks above: a direct insert would skip the daily limit.
+  const { error } = await createAdminClient().from("submissions").insert({
     id: slot.id, campaign_id: campaignId, clipper_id: viewer.id, storage_path: path,
     caption, platform, library_clip_id: libraryClipId, status: "uploaded",
   });
@@ -200,7 +215,10 @@ const submissionAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("appeal"), campaignId: rowId, submissionId: rowId }),
   z.object({
     action: z.literal("post"), campaignId: rowId, submissionId: rowId,
-    url: z.string().trim().regex(/^https?:\/\//i).pipe(z.url({ protocol: /^https?$/ })),
+    // Empty only in the demo, where the post is simulated.
+    url: z.string().trim().pipe(z.union([
+      z.literal(""), z.string().regex(/^https?:\/\//i).pipe(z.url({ protocol: /^https?$/ })),
+    ])),
   }),
 ]);
 
@@ -209,15 +227,20 @@ export async function updateSubmission(input: z.infer<typeof submissionAction>) 
   if (!parsed.success) return "Introdu un link valid, începând cu https:// sau http://.";
   const { campaignId, submissionId } = parsed.data;
   const access = await campaignAccess(campaignId);
-  if (!access || access.member?.status !== "accepted") return locked;
+  if (!access) return await campaignEnded(campaignId) ? "Campania s-a încheiat." : locked;
+  if (access.member?.status !== "accepted") return locked;
+
+  const demo = process.env.DEMO_MODE === "true";
+  if (parsed.data.action === "post" && !parsed.data.url && !demo) return "Introdu linkul postării.";
 
   const table = createAdminClient().from("submissions");
   const now = new Date();
   const mutation = parsed.data.action === "appeal"
     ? table.update({ appealed: true, status: "human_review" }).eq("status", "rejected").eq("appealed", false)
     : table.update({
-        post_url: parsed.data.url, status: "posted", posted_at: now.toISOString(),
-        posted_hour: campaignHour(now), is_simulated: process.env.DEMO_MODE === "true",
+        post_url: parsed.data.url || null, status: "posted", posted_at: now.toISOString(),
+        // The simulator moves the posted clips that are marked as simulated.
+        posted_hour: campaignHour(now), is_simulated: demo,
       }).eq("status", "approved");
   const { data, error } = await mutation.eq("id", submissionId).eq("campaign_id", campaignId)
     .eq("clipper_id", access.viewer.id).select("id").maybeSingle();

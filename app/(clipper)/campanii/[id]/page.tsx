@@ -57,7 +57,7 @@ export default async function CampaignPage({ params }: PageProps<"/campanii/[id]
           Ești peste media campaniei. La final primești +25% la puncte.
         </p>
       )}
-      {!ended && <CampaignTabs campaign={campaign} details={details} />}
+      {!ended && <CampaignTabs campaign={campaign} details={details} demo={process.env.DEMO_MODE === "true"} />}
     </main>
   );
 }

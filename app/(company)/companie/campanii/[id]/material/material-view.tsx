@@ -7,11 +7,10 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "@/components/ui/toast";
-import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { ClipGrid, ClipTile, clock } from "../_components/clip-grid";
 import { useLiveClips } from "../_components/use-live-clips";
-import { retrySource } from "./actions";
+import { retrySource, workerBusy } from "./actions";
 import { loadSources, stageOf, type Source } from "./data";
 import { UploadPanel } from "./upload-panel";
 
@@ -106,7 +105,16 @@ function SourceSection({ campaignId, source, number, onRetried }: SourceSectionP
             </Link>
           </Button>
         )}
-        {stage.state === "waiting" && <Waiting key={source.job?.id} since={source.job?.created_at} />}
+        {/* Some clips could not be cut: the job still ends as done and leaves a note. */}
+        {stage.state === "done" && source.job?.type === "auto_clip" && source.job.status === "done" && source.job.error && (
+          <p role="status" className="flex items-start gap-2 text-sm text-warn wrap-anywhere">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {source.job.error}
+          </p>
+        )}
+        {stage.state === "waiting" && (
+          <Waiting key={source.job?.id} campaignId={campaignId} since={source.job?.created_at} />
+        )}
         {stage.state === "working" && <Stuck key={source.job?.id} since={source.job?.started_at} />}
         {stage.state === "failed" && <Failed source={source} onRetried={onRetried} />}
       </div>
@@ -125,21 +133,16 @@ function SourceSection({ campaignId, source, number, onRetried }: SourceSectionP
 }
 
 /** Tells a busy worker (one job at a time) from one that does not run at all. */
-function Waiting({ since }: { since?: string | null }) {
-  const [supabase] = useState(createClient);
+function Waiting({ campaignId, since }: { campaignId: string; since?: string | null }) {
   const [reason, setReason] = useState<"soon" | "busy" | "offline">("soon");
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let left = false;
     const check = async () => {
-      const { data, error } = await supabase
-        .from("jobs")
-        .select("id")
-        .eq("status", "running")
-        .gte("started_at", new Date(Date.now() - WORKER_GONE_MS).toISOString())
-        .limit(1);
+      // Asked on the server: the jobs of other companies are not readable from here.
+      const busy = await workerBusy(campaignId).catch(() => null);
       if (left) return;
-      if (!error) setReason(data.length > 0 ? "busy" : "offline");
+      if (busy !== null) setReason(busy ? "busy" : "offline");
       timer = setTimeout(check, WORKER_LATE_MS / 2);
     };
     const elapsed = since ? Date.now() - new Date(since).getTime() : 0;
@@ -148,7 +151,7 @@ function Waiting({ since }: { since?: string | null }) {
       left = true;
       clearTimeout(timer);
     };
-  }, [supabase, since]);
+  }, [campaignId, since]);
 
   return (
     <p className={cn("text-sm", reason === "offline" ? "text-warn" : "text-muted")}>
@@ -156,7 +159,7 @@ function Waiting({ since }: { since?: string | null }) {
         {
           soon: "În coadă. Pornește în câteva secunde.",
           busy: "În coadă. Pornește după filmarea aflată în lucru.",
-          offline: "Încă în coadă. Verifică dacă workerul rulează pe laptop: npm run worker.",
+          offline: "Încă în coadă. Prelucrarea pornește imediat ce se eliberează un loc. Poți închide pagina: clipurile apar singure.",
         }[reason]
       }
     </p>
@@ -175,7 +178,7 @@ function Stuck({ since }: { since?: string | null }) {
   if (!late) return null;
   return (
     <p className="text-sm text-warn">
-      Durează neobișnuit de mult. Verifică dacă workerul rulează pe laptop: npm run worker.
+      Durează mai mult decât de obicei. Rămâne în coadă, nu trebuie să încarci din nou.
     </p>
   );
 }

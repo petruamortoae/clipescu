@@ -65,6 +65,14 @@ export async function profileData(publicId?: string) {
       rank: row ? row.final_rank ?? rankIn(board.filter((one) => one.campaign_id === campaignId), id) : null };
   }).sort((a, b) => (a.rank ?? Infinity) === (b.rank ?? Infinity) ? b.points - a.points : (a.rank ?? Infinity) - (b.rank ?? Infinity));
 
+  // The place among all clippers, by the points of all campaigns.
+  const sums = new Map<string, { clipper_id: string; points: number; verified_views: number }>();
+  for (const row of await every((from, to) => admin.from("clipper_stats").select("clipper_id, campaign_id, points, verified_views")
+    .order("campaign_id").order("clipper_id").range(from, to))) {
+    const sum = sums.get(row.clipper_id) ?? { clipper_id: row.clipper_id, points: 0, verified_views: 0 };
+    sums.set(row.clipper_id, { ...sum, points: sum.points + row.points, verified_views: sum.verified_views + row.verified_views });
+  }
+
   const own = viewer?.id === id;
   const companyId = staff ? rows(staff).company_id : null;
   const paid = own || viewer?.role === "group_admin" ? rows(stats)
@@ -73,7 +81,7 @@ export async function profileData(publicId?: string) {
   const reviewed = clips.filter(({ first_pass }) => first_pass !== null);
 
   return {
-    id, own, name: profile.display_name, avatar: profile.avatar_url, bio: profile.bio, totals, trophies, campaigns: joined,
+    id, own, name: profile.display_name, rank: sums.has(id) ? rankIn([...sums.values()], id) : null, avatar: profile.avatar_url, bio: profile.bio, totals, trophies, campaigns: joined,
     // Anybody with the QR code gets a guest account, and a picture from there could reach the big screen.
     canUpload: own && !profile.is_guest,
     chosen: profile.featured_achievements, featured: featuredTrophies(trophies, profile.featured_achievements),

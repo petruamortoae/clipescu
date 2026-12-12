@@ -16,8 +16,10 @@ export type MemberChange = z.infer<typeof inputSchema>;
 /** P5.4: "Acceptă", "Respinge", and "Anulează" right after one of them. */
 export async function setMemberStatus(input: MemberChange): Promise<{ error: string | null }> {
   const { campaignId, clipperId, from, to } = inputSchema.parse(input);
-  const { supabase, campaign } = await requireCampaign(campaignId);
-  const { data, error } = await supabase
+  const { campaign } = await requireCampaign(campaignId);
+  // Service role: requireCampaign checked the owner, and a company only reads this table.
+  const admin = createAdminClient();
+  const { data, error } = await admin
     .from("campaign_members")
     .update({ status: to, decided_at: to === "requested" ? null : new Date().toISOString() })
     .eq("campaign_id", campaignId)
@@ -30,7 +32,7 @@ export async function setMemberStatus(input: MemberChange): Promise<{ error: str
 
   // Section 25.4: the clipper hears about it on any page, also later. The answer is already
   // saved, so a failure here only costs the announcement.
-  const events = createAdminClient().from("clipper_events");
+  const events = admin.from("clipper_events");
   const id = eventId("event:accepted:" + campaignId + ":" + clipperId);
   const { error: failure } = to === "accepted"
     ? await events.upsert({

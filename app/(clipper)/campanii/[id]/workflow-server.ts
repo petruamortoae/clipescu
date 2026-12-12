@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
-import { PROMPT_LIMIT, PROMPT_LIMIT_MESSAGE, uploadLimitMessage } from "./workflow";
+import { PROMPT_ATTEMPT_LIMIT, PROMPT_ATTEMPT_MESSAGE, PROMPT_LIMIT, PROMPT_LIMIT_MESSAGE, uploadLimitMessage } from "./workflow";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 type Job = "prompt_clip" | "review_submission";
@@ -39,17 +39,21 @@ export async function nextSlot(
   const prompt = type === "prompt_clip";
   const [rows, stats] = await Promise.all([
     prompt
-      ? db.from("library_clips").select("id").eq("campaign_id", campaignId)
+      ? db.from("library_clips").select("id, status").eq("campaign_id", campaignId)
         .eq("requested_by", clipperId).eq("origin", "prompt").gte("created_at", start).lt("created_at", end)
-      : db.from("submissions").select("id").eq("campaign_id", campaignId)
+      : db.from("submissions").select("id, status").eq("campaign_id", campaignId)
         .eq("clipper_id", clipperId).gte("created_at", start).lt("created_at", end),
     prompt ? null : db.from("clipper_stats").select("points").eq("clipper_id", clipperId),
   ]);
   if (rows.error || stats?.error) return { error: "Nu am putut verifica limita de azi. Încearcă din nou." };
   const points = stats?.data?.reduce((total, row) => total + row.points, 0) ?? 0;
   const limit = prompt ? PROMPT_LIMIT : baseLimit + (points >= 10000 ? 2 : 0);
+  // A failed row keeps its id, so it still takes a slot number.
   const taken = new Set(rows.data.map(({ id }) => id));
-  if (taken.size >= limit) return { error: prompt ? PROMPT_LIMIT_MESSAGE : uploadLimitMessage(limit) };
+  if (prompt && taken.size >= PROMPT_ATTEMPT_LIMIT) return { error: PROMPT_ATTEMPT_MESSAGE };
+  // A request that failed is not the clipper's fault: it does not count towards the daily limit.
+  const used = prompt ? rows.data.filter(({ status }) => status !== "failed").length : taken.size;
+  if (used >= limit) return { error: prompt ? PROMPT_LIMIT_MESSAGE : uploadLimitMessage(limit) };
 
   const scope = [campaignId.toLowerCase(), clipperId.toLowerCase(), type, start].join(":");
   let slot = 0;

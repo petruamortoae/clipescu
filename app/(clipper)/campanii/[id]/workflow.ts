@@ -1,7 +1,13 @@
-export const PROMPT_LIMIT = 3;
+import { PROMPT_ATTEMPT_LIMIT, PROMPT_LIMIT } from "@/lib/limits";
+
+// One source for the app and the worker. Re-exported for the imports that were here first.
+export { PROMPT_ATTEMPT_LIMIT, PROMPT_LIMIT };
 export const MAX_PROMPT_LENGTH = 500;
 export const PROMPT_LIMIT_MESSAGE = "Ai folosit cele 3 cereri de azi.";
+export const PROMPT_ATTEMPT_MESSAGE = `Ai făcut ${PROMPT_ATTEMPT_LIMIT} încercări azi. Revino mâine.`;
+export const GUEST_MESSAGE = "Creează-ți un cont ca să ceri colaje și să încarci clipuri.";
 export const SLOW_JOB_MESSAGE = "Verificarea durează mai mult decât de obicei.";
+export const SLOW_PROMPT_MESSAGE = "Colajul durează mai mult decât de obicei. Rămâne în coadă, nu trebuie să îl ceri din nou.";
 /** The file limit of the Supabase free plan. The contract allows 100. */
 const MAX_UPLOAD_MB = 50;
 export const VIDEO_HINT = `Alege un fișier MP4 sau MOV de cel mult ${MAX_UPLOAD_MB} MB.`;

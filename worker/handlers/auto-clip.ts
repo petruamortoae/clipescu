@@ -6,6 +6,7 @@ import type { Json } from "@/types/database";
 import { renderAndUpload } from "../clips";
 import { db, must, write } from "../db";
 import { getSource } from "../files";
+import { isStopping } from "../stop";
 import { sourcePayload } from "./transcribe";
 
 const PARALLEL_RENDERS = 2;
@@ -14,9 +15,10 @@ const CLIP_COLUMNS = "id, campaign_id, start_s, end_s, hook_text, status";
 /**
  * P1.3 to P1.6: picks the moments, then cuts them. A second run on the same source
  * continues where the first one stopped: the moments are kept and only the clips
- * that are not finished are cut again.
+ * that are not finished are cut again. One clip that cannot be cut does not hold
+ * back the others: the returned note says how many are missing.
  */
-export async function handleAutoClip(payload: Json): Promise<void> {
+export async function handleAutoClip(payload: Json): Promise<string | void> {
   const { source_video_id: id } = sourcePayload.parse(payload);
   const source = await must(() =>
     db
@@ -67,26 +69,50 @@ export async function handleAutoClip(payload: Json): Promise<void> {
     await write(() => db.from("library_clips").update({ status: "processing" }).in("id", ids));
   }
   const file = await getSource(source);
-  let failed = 0;
-  const queue = todo.sort((a, b) => Number(a.start_s) - Number(b.start_s));
-  const cutNext = async (): Promise<void> => {
-    for (let clip = queue.shift(); clip; clip = queue.shift()) {
-      try {
-        const paths = await renderAndUpload(clip, file, transcript.words);
-        await write(() =>
-          db.from("library_clips").update({ ...paths, status: "ready" }).eq("id", clip.id),
-        );
-        console.log(`  clip ${clip.start_s}-${clip.end_s} s ready`);
-      } catch (error) {
-        failed++;
-        console.error(`  clip ${clip.id} failed:`, error);
-        await db.from("library_clips").update({ status: "failed" }).eq("id", clip.id);
+  /** Cuts the clips, two at a time. Returns the ones that did not work. */
+  const cutAll = async (queue: typeof todo): Promise<typeof todo> => {
+    const failed: typeof todo = [];
+    const cutNext = async (): Promise<void> => {
+      for (let clip = queue.shift(); clip; clip = queue.shift()) {
+        try {
+          const paths = await renderAndUpload(clip, file, transcript.words);
+          await write(() =>
+            db.from("library_clips").update({ ...paths, status: "ready" }).eq("id", clip.id),
+          );
+          console.log(`  clip ${clip.start_s}-${clip.end_s} s ready`);
+        } catch (error) {
+          // Ctrl+C ended ffmpeg. The clip stays "processing" for the next run.
+          if (isStopping()) {
+            queue.length = 0;
+            throw error;
+          }
+          failed.push(clip);
+          console.error(`  clip ${clip.id} failed:`, error);
+        }
       }
-    }
+    };
+    const runs = await Promise.allSettled(Array.from({ length: PARALLEL_RENDERS }, cutNext));
+    // Both have stopped by now, so no render goes on after the job has ended.
+    const stopped = runs.find((run) => run.status === "rejected");
+    if (stopped) throw stopped.reason;
+    return failed;
   };
-  await Promise.all(Array.from({ length: PARALLEL_RENDERS }, cutNext));
-  if (failed > 0) {
-    throw new JobError(`Nu am putut tăia ${failed} din ${clips.length} clipuri. Încearcă din nou.`);
+  let failed = await cutAll(todo.sort((a, b) => Number(a.start_s) - Number(b.start_s)));
+  if (failed.length > 0) {
+    // Most failures are the network or a busy disk, and pass.
+    console.log(`  trying ${failed.length} failed clips once more`);
+    failed = await cutAll(failed);
+  }
+  if (failed.length > 0) {
+    const ids = failed.map((clip) => clip.id);
+    await write(() => db.from("library_clips").update({ status: "failed" }).in("id", ids));
+  }
+  if (failed.length === clips.length) {
+    throw new JobError(
+      clips.length === 1
+        ? "Nu am putut tăia clipul. Încearcă din nou."
+        : `Nu am putut tăia niciunul dintre cele ${clips.length} clipuri. Încearcă din nou.`,
+    );
   }
 
   await write(() => db.from("source_videos").update({ status: "ready" }).eq("id", id));
@@ -99,4 +125,7 @@ export async function handleAutoClip(payload: Json): Promise<void> {
       .eq("id", source.campaign_id)
       .eq("status", "draft"),
   );
+  if (failed.length > 0) {
+    return `Nu am putut tăia ${failed.length} din ${clips.length} clipuri. Celelalte sunt gata.`;
+  }
 }

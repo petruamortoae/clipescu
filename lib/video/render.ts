@@ -84,7 +84,8 @@ export async function renderClip(input: RenderInput): Promise<RenderedClip> {
       dir,
     );
   } catch (error) {
-    await rm(dir, { recursive: true, force: true });
+    // A leftover temp folder must not hide the real error.
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
     throw error;
   }
 

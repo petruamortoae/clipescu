@@ -3,13 +3,15 @@
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { displayName } from "@/app/(auth)/display-name";
 import { eventId } from "@/lib/points/events";
 import { recomputeBatch } from "@/lib/points/batch";
 import { clipSegments, totalLength } from "@/lib/video/segments";
 
 const join = z.object({
   campaignId: z.uuid(),
-  nickname: z.string().trim().min(2).max(20).regex(/^[^\p{Cc}]+$/u),
+  // Counted in characters, like the database does: a one-emoji name must stop here.
+  nickname: displayName(20),
 });
 const post = z.object({ campaignId: z.uuid(), clipId: z.uuid() });
 const unavailable = "Această campanie nu este deschisă participării prin QR.";
@@ -68,7 +70,7 @@ export async function postAsGuest(input: z.infer<typeof post>) {
   if (!access) return unavailable;
   // The demo was reset while this phone was choosing a clip.
   if (!access.profile || !access.joined) return "rejoin";
-  const { db, id } = access;
+  const { id } = access;
   if (!clip || !(clip.path_captioned || clip.path_clean)) return "Clipul nu mai este disponibil. Alege altul.";
 
   // A phone can retry a dropped response without joining the ranking twice.
@@ -78,7 +80,10 @@ export async function postAsGuest(input: z.infer<typeof post>) {
     timeZone: "Europe/Bucharest", hour: "2-digit", hourCycle: "h23",
   }).format(now));
   const duration = Math.round(totalLength(clipSegments(clip)));
-  const { error } = await db.from("submissions").insert({
+  // Service role, after the checks above. The id allows one post per guest and campaign,
+  // which a direct insert by the guest would not keep.
+  const admin = createAdminClient();
+  const { error } = await admin.from("submissions").insert({
     id: submissionId, campaign_id: campaignId, clipper_id: id, library_clip_id: clip.id,
     status: "posted", first_pass: true, is_simulated: true, storage_path: null, caption: clip.title,
     platform: "tiktok", posted_at: now.toISOString(), posted_hour: hour,
@@ -88,13 +93,12 @@ export async function postAsGuest(input: z.infer<typeof post>) {
   let postedAt = now.toISOString();
   if (error) {
     // Posted before. The simulator may have moved it since, so the zero keeps its first date.
-    const { data: saved } = await db.from("submissions").select("created_at").eq("id", submissionId).maybeSingle();
+    const { data: saved } = await admin.from("submissions").select("created_at").eq("id", submissionId).maybeSingle();
     if (!saved?.created_at) return "Nu am putut confirma postarea.";
     postedAt = saved.created_at;
   }
   // Everyone in the room posts at once. The batch needs fewer round trips than recomputeStats,
   // and no views yet means it does not have to wait for the first reading.
-  const admin = createAdminClient();
   const [first, ranked] = await Promise.all([
     admin.from("submission_metrics").upsert({
       id: eventId("initial:" + submissionId), submission_id: submissionId, captured_at: postedAt,

@@ -89,3 +89,10 @@ export function runTick(db: Admin) {
   return running;
 }
 
+
+/** When the newest simulated reading was taken, by any host. Null when there is none. */
+export async function lastTickAt(db: Admin): Promise<number | null> {
+  const [newest] = rows(await db.from("submission_metrics").select("captured_at")
+    .eq("is_simulated", true).order("captured_at", { ascending: false, nullsFirst: false }).limit(1));
+  return newest?.captured_at ? Date.parse(newest.captured_at) : null;
+}

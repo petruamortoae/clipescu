@@ -11,6 +11,9 @@ export async function claimReward(id: string) {
   const rewardId = z.uuid().safeParse(id);
   if (!rewardId.success) return "Recompensa nu este disponibilă.";
   const { db, viewer } = await requireClipper();
+  // The token says who is a QR guest: profiles.is_guest is written by the account itself.
+  const { data: session } = await db.auth.getClaims();
+  if (!session || session.claims.is_anonymous) return "Creează-ți un cont ca să revendici recompense.";
   const [reward, totals] = await Promise.all([
     db.from("rewards").select("id, min_level, cost_points, stock").eq("id", rewardId.data).maybeSingle(),
     totalsFor(db, viewer.id),
@@ -18,7 +21,8 @@ export async function claimReward(id: string) {
   if (reward.error || !reward.data) return "Nu am putut găsi recompensa.";
   const item = reward.data;
   if (!rewardEligible(totals.points, item.min_level, item.cost_points)) return "Încă nu îndeplinești condițiile.";
-  const reservations = await createAdminClient().from("reward_claims").select("id, clipper_id, status")
+  const admin = createAdminClient();
+  const reservations = await admin.from("reward_claims").select("id, clipper_id, status")
     .eq("reward_id", item.id);
   if (reservations.error) return "Nu am putut verifica stocul.";
   const active = reservations.data.filter((row) => row.status !== "rejected");
@@ -29,7 +33,8 @@ export async function claimReward(id: string) {
   let slot = 0;
   const key = () => eventId("reward:" + item.id + ":" + slot);
   while (taken.has(key())) slot++;
-  const { error } = await db.from("reward_claims").insert({
+  // Service role, after the checks above: a direct insert would skip the level, the points and the stock.
+  const { error } = await admin.from("reward_claims").insert({
     id: key(), reward_id: item.id, clipper_id: viewer.id, status: "requested",
   });
   revalidatePath("/recompense");

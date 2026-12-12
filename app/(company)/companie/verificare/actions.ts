@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { onSubmissionReviewed } from "@/lib/points/hooks";
 import { parseVerdict, RULES } from "@/lib/review/rules";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireStaff } from "../_lib/access";
 
 const FAILED = "Nu am putut salva decizia. Încearcă din nou.";
@@ -18,7 +19,7 @@ const decisionSchema = z.discriminatedUnion("decision", [
 ]);
 export type Decision = z.infer<typeof decisionSchema>;
 
-/** P3.5: a person decides. RLS lets a company decide only on its own campaigns. */
+/** P3.5: a person decides. RLS lets a company read only the clips of its own campaigns. */
 export async function resolveSubmission(input: Decision): Promise<{ error: string | null }> {
   const parsed = decisionSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -53,7 +54,8 @@ export async function resolveSubmission(input: Decision): Promise<{ error: strin
             verdict_reason: decision.reason,
             first_pass: false,
           };
-    const { data: saved, error: failure } = await supabase
+    // Service role: the read above proves the owner, and a company only reads this table.
+    const { data: saved, error: failure } = await createAdminClient()
       .from("submissions")
       .update({ ...result, status: decision.decision })
       .eq("id", submission.id)

@@ -52,7 +52,7 @@ export function Standings({ rows }: { rows: CampaignDetails["standings"] }) {
   );
 }
 
-export function CampaignTabs({ campaign, details }: { campaign: Campaign; details: CampaignDetails }) {
+export function CampaignTabs({ campaign, details, demo }: { campaign: Campaign; details: CampaignDetails; demo: boolean }) {
   useRankToast(details.standings, details.clipperId);
   return (
     <Tabs defaultValue="clips" className="min-w-0">
@@ -68,7 +68,7 @@ export function CampaignTabs({ campaign, details }: { campaign: Campaign; detail
       </TabsContent>
       <TabsContent value="rules"><Rules campaign={campaign} /></TabsContent>
       <TabsContent value="ranking"><Standings rows={details.standings} /></TabsContent>
-      <TabsContent value="mine"><MyClips campaign={campaign} details={details} /></TabsContent>
+      <TabsContent value="mine"><MyClips campaign={campaign} details={details} demo={demo} /></TabsContent>
     </Tabs>
   );
 }

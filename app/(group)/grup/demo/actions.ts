@@ -9,6 +9,7 @@ import { settleDay } from "@/lib/points/settle";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cleanDemo, hasOtherData, loadDemo } from "@/worker/demo/generate";
 import { requireGroup } from "../_lib/access";
+import { noStreakEnds, STALE_DEMO } from "./streak";
 
 /** P5.3: "Resetează datele demo". Removes the demo numbers and writes them again. */
 export async function resetDemo(): Promise<{ error: string | null }> {
@@ -33,6 +34,8 @@ export type MidnightResult = {
   /** False when the day was already closed for everybody. */
   changed?: boolean;
   bonuses?: { id: string; name: string; points: number; streak: number; multiplier: number }[];
+  /** Why no bonus shows: the seeded streaks end on the day the demo data was loaded. */
+  warning?: string;
 };
 
 /** Section 27.6: closes today for all clippers, as the worker does at 00:00. */
@@ -53,6 +56,8 @@ export async function simulateMidnight(): Promise<MidnightResult> {
     return {
       error: null,
       changed: settled > 0,
+      // Without it the button looks broken on any day after the load.
+      ...(bonuses.length === 0 && await noStreakEnds(day, db).catch(() => false) && { warning: STALE_DEMO }),
       bonuses: bonuses.map(({ clipper_id: id, points }) => ({
         id, points, name: names.get(id) ?? "Clipper",
         streak: streaks.get(id)?.streak_length ?? 0, multiplier: Number(streaks.get(id)?.multiplier ?? 1),

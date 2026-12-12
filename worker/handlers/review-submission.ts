@@ -15,6 +15,7 @@ import { clipSegments } from "@/lib/video/segments";
 import type { Json } from "@/types/database";
 import { db, must, write } from "../db";
 import { downloadFile, MissingFile } from "../files";
+import { isStopping } from "../stop";
 
 /** Fewer words cannot tell where a clip comes from. Music alone gives a few. */
 const MIN_WORDS = 10;
@@ -108,6 +109,8 @@ async function review(submission: Submission) {
       await downloadFile("submissions", submission.storage_path, file);
       info = await probe(file);
     } catch (error) {
+      // Ctrl+C ends ffprobe too: that is not an unreadable video. The job runs again.
+      if (isStopping()) throw error;
       if (!(error instanceof MissingFile || error instanceof UnreadableVideo)) throw error;
       rows.push({ rule: "format", pass: false, detail: error.message });
       return { verdict: parseVerdict(rows), info: null };
@@ -138,8 +141,11 @@ async function checkSpeech(
   let words: Word[] = [];
   if (info.hasAudio) {
     try {
-      words = (await transcribe(file, track ? [artist, track] : [artist])).words;
+      const names = track ? [artist, track] : [artist];
+      words = (await transcribe(file, names, await campaignLanguage(submission.campaign_id))).words;
     } catch (error) {
+      // Ctrl+C ends ffmpeg too. The job goes back in the queue, not to a person.
+      if (isStopping()) throw error;
       console.error("  no transcript:", error);
       return [undecided("Nu am putut asculta clipul automat.")];
     }
@@ -179,6 +185,24 @@ async function checkSpeech(
     console.error("  no answer from OpenAI:", error);
   }
   return rows;
+}
+
+/**
+ * The language of the campaign's videos, so a short clip with little speech is not
+ * heard as another language. Undefined (the clip decides alone) when there is no
+ * transcript yet or the videos differ.
+ */
+async function campaignLanguage(campaignId: string): Promise<string | undefined> {
+  const sources = await must(() =>
+    db
+      .from("source_videos")
+      .select("language:transcript->>language")
+      .eq("campaign_id", campaignId)
+      .not("transcript", "is", null),
+  );
+  // Transcripts made before the language was detected are Romanian.
+  const languages = new Set(sources.map((source) => source.language ?? "ro"));
+  return languages.size === 1 ? [...languages][0] : undefined;
 }
 
 /** The video of the campaign that says most of what the clip says. */

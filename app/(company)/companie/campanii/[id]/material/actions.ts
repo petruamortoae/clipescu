@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireCampaign, requireStaff } from "../../../_lib/access";
 import { SOURCE_JOBS } from "./data";
 
@@ -35,11 +36,13 @@ export async function registerSource(input: z.infer<typeof registerSchema>): Pro
     .single();
   if (error) return { error: "Nu am putut salva materialul. Încearcă din nou." };
 
-  const job = await supabase
+  // Service role: requireCampaign checked the owner, and users cannot queue jobs or delete videos.
+  const admin = createAdminClient();
+  const job = await admin
     .from("jobs")
     .insert({ type: "transcribe", payload: { source_video_id: source.id } });
   if (job.error) {
-    await supabase.from("source_videos").delete().eq("id", source.id);
+    await admin.from("source_videos").delete().eq("id", source.id).eq("campaign_id", campaignId);
     return { error: "Nu am putut porni prelucrarea. Încearcă din nou." };
   }
   return { error: null };
@@ -57,7 +60,9 @@ export async function retrySource(input: string): Promise<Result> {
     .maybeSingle();
   if (!source) return { error: "Materialul nu mai există." };
 
-  const { data: job } = await supabase
+  // Service role for the jobs: the video above proves the owner, and users cannot queue jobs.
+  const admin = createAdminClient();
+  const { data: job } = await admin
     .from("jobs")
     .select("type, status")
     .in("type", SOURCE_JOBS)
@@ -74,8 +79,27 @@ export async function retrySource(input: string): Promise<Result> {
     .from("source_videos")
     .update({ status: type === "transcribe" ? "uploaded" : "transcribed" })
     .eq("id", sourceId);
-  const { error } = await supabase
+  const { error } = await admin
     .from("jobs")
     .insert({ type, payload: { source_video_id: sourceId } });
   return { error: error ? "Nu am putut reporni. Încearcă din nou." : null };
+}
+
+/** A job started this recently proves that the worker runs. Same window as WORKER_GONE_MS on the page. */
+const WORKER_SEEN_MS = 10 * 60_000;
+
+/**
+ * For the queue hint: is the worker busy, or does it not run at all? A company cannot read
+ * the jobs of the others, so only this yes or no leaves the server.
+ */
+export async function workerBusy(input: string): Promise<boolean> {
+  await requireCampaign(z.uuid().parse(input));
+  const { data, error } = await createAdminClient()
+    .from("jobs")
+    .select("id")
+    .in("status", ["running", "done", "failed"])
+    .gte("started_at", new Date(Date.now() - WORKER_SEEN_MS).toISOString())
+    .limit(1);
+  if (error) throw new Error("Nu am putut verifica coada.");
+  return data.length > 0;
 }

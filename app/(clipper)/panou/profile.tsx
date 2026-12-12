@@ -5,17 +5,16 @@ import { AchievementIcon } from "@/components/ui/achievement-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { CountUp } from "@/components/ui/count-up";
 import { EmptyState } from "@/components/ui/empty-state";
-import { LevelRing } from "@/components/ui/level-ring";
 import { PageHeader } from "@/components/ui/page-header";
-import { Progress } from "@/components/ui/progress";
 import { StatTile } from "@/components/ui/stat-tile";
 import { VideoCard } from "@/components/ui/video-card";
 import { TIERS } from "@/lib/achievements/catalogue";
 import { count, countOf, percent, PLATFORMS } from "@/lib/analytics/labels";
-import { levelName } from "@/lib/points/rules";
+import { handleOf, initialsOf } from "@/lib/buletin/identity";
 import { cn } from "@/lib/utils";
+import { Buletin } from "./buletin";
+import { ShareBuletin } from "./buletin-share";
 import { EditProfile } from "./profil/edit-profile";
 import { profileData, type ProfileData } from "./profile-data";
 
@@ -29,15 +28,23 @@ export async function Profile({ publicId }: { publicId?: string }) {
   const best = Math.max(-1, ...held.map(({ tier }) => tier));
   return (
     <main className="mx-auto w-full max-w-6xl space-y-10 px-4 py-8 sm:px-8 sm:py-12">
-      <PageHeader title={publicId ? "Profil de clipper" : "Profilul meu"} actions={!publicId && (
+      <PageHeader title={publicId ? "Profil de clipper" : "Profilul meu"} actions={own && (
         <div className="flex flex-wrap gap-3">
-          <EditProfile name={profile.name} avatar={profile.avatar} bio={profile.bio} canUpload={profile.canUpload}
-            chosen={profile.chosen} level={totals.level.level} percent={totals.level.percent}
-            trophies={held.map(({ code, title, tier }) => ({ code, title, tier }))} />
-          <Button asChild variant="secondary"><Link href={"/clipper/" + id}>Vezi profilul public</Link></Button>
+          <ShareBuletin avatar={profile.avatar} trophies={profile.featured.map(({ code, tier }) => ({ code, tier }))} data={{
+            handle: handleOf(profile.name), initials: initialsOf(profile.name), points: count(totals.points),
+            rank: profile.rank, percent: totals.level.percent,
+          }} />
+          {!publicId && (
+            <>
+              <EditProfile name={profile.name} avatar={profile.avatar} bio={profile.bio} canUpload={profile.canUpload}
+                chosen={profile.chosen} level={totals.level.level} percent={totals.level.percent}
+                trophies={held.map(({ code, title, tier }) => ({ code, title, tier }))} />
+              <Button asChild variant="secondary"><Link href={"/clipper/" + id}>Vezi profilul public</Link></Button>
+            </>
+          )}
         </div>
       )} />
-      <Identity profile={profile} />
+      <Buletin profile={profile} />
 
       <section aria-label="Cifre" className={cn("grid grid-cols-2 gap-3", earnings ? "md:grid-cols-4" : "md:grid-cols-3")}>
         <StatTile label="Vizualizări verificate" value={totals.views} icon={Eye} className={cn(earnings && "col-span-2")} />
@@ -90,40 +97,6 @@ export async function Profile({ publicId }: { publicId?: string }) {
         </section>
       </div>
     </main>
-  );
-}
-
-function Identity({ profile }: { profile: ProfileData }) {
-  const { name, avatar, bio, totals: { level, points, score, approved }, featured, campaigns: [top] } = profile;
-  return (
-    <Card className="gap-6 p-6 sm:p-8 lg:flex-row lg:items-center">
-      <LevelRing name={name} level={level.level} percent={level.percent} avatar={avatar} className="size-28 sm:size-32" />
-      <div className="min-w-0 flex-1 space-y-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h2 className="text-3xl font-bold tracking-tight wrap-anywhere">{name}</h2>
-          {top && top.rank !== null && <Badge variant="primary"><Trophy aria-hidden />Locul {top.rank} în {top.title}</Badge>}
-        </div>
-        {bio && <p className="max-w-prose wrap-anywhere">{bio}</p>}
-        <div className="max-w-md space-y-1.5">
-          <p className="flex flex-wrap justify-between gap-x-4 text-sm">
-            <span><strong className="text-primary">{levelName(level.level)}</strong> · <CountUp value={points} /> pct.</span>
-            <span className="text-muted">{level.next ? `încă ${count(level.remaining)} până la ${levelName(level.next)}` : "Nivelul maxim"}</span>
-          </p>
-          <Progress value={level.percent} aria-label={`Progresul nivelului ${levelName(level.level)}`} />
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-8 gap-y-5">
-        {featured.length > 0 && (
-          <ul aria-label="Achievements alese" className="flex gap-2">
-            {featured.map(({ code, tier }) => <li key={code} className="flex"><AchievementIcon code={code} tier={tier} className="size-18" /></li>)}
-          </ul>
-        )}
-        <div>
-          <p className="text-sm text-muted">Scor superfan</p>
-          <p><strong className="text-4xl tabular-nums">{approved ? count(score, 1) : "–"}</strong><span className="text-muted"> / 100</span></p>
-        </div>
-      </div>
-    </Card>
   );
 }
 

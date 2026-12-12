@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { homeForRole } from "@/lib/supabase/roles";
 import { createClient } from "@/lib/supabase/server";
+import { displayName } from "./display-name";
 
 const credentials = z.object({
   email: z.string().trim().pipe(z.email("Introdu o adresă de e-mail validă.")),
@@ -11,7 +12,12 @@ const credentials = z.object({
 });
 
 const registration = credentials.extend({
-  displayName: z.string().trim().min(1, "Introdu numele pe care vrei să îl afișăm."),
+  // The same rule as the check on profiles.display_name.
+  displayName: displayName(40, {
+    short: "Introdu numele pe care vrei să îl afișăm, cu cel puțin 2 caractere.",
+    long: "Numele poate avea cel mult 40 de caractere.",
+    invalid: "Numele conține caractere nepermise.",
+  }),
   password: z.string().min(6, "Parola trebuie să aibă cel puțin 6 caractere."),
 });
 
