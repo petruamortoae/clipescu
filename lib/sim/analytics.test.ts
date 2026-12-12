@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { CITIES, cityName } from "../analytics/cities";
 import { buildAnalytics } from "./analytics";
 import { hourBlock, lengths, personas, type Persona } from "./personas";
 
@@ -73,6 +74,19 @@ for (const p of Object.values<Persona>(personas)) {
     }
   });
 }
+
+test("v1.4 every audience city has a unique position on the artist map", () => {
+  for (const p of Object.values<Persona>(personas)) {
+    const positions = new Set<string>();
+    for (const [name] of p.cities) {
+      const city = CITIES.find((entry) => entry.name === cityName(name));
+      if (!city) throw new Error("Missing map coordinates for " + name);
+      assert.ok(Number.isFinite(city.lat) && Number.isFinite(city.lng));
+      positions.add(city.lat + "," + city.lng);
+    }
+    assert.equal(positions.size, 8);
+  }
+});
 
 test("v1.4 city shares stay fractional, retain the unlisted balance and rank by views", () => {
   const targets = {

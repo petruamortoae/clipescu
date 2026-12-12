@@ -1,9 +1,10 @@
-// When replacing the worker fixtures, first run this from the checkout with P4:
+// Preview without a database using npx tsx supabase/seed-analytics.ts --dry-run.
+// For a live import, apply the v1.4 migration first. Never combine both demo seeds.
+// Only when deliberately replacing Petru's data, BEFORE the first import:
 // npx tsx --env-file=.env.local worker/demo-data.ts clean
-// Only BEFORE the first import. Cleaning also removes daily results and briefs.
-// After the v1.4 migration: npx tsx supabase/seed-analytics.ts [--dry-run]
+// P5 clean removes daily results, briefs, demo clips and related data, demo
+// memberships, stats, achievements and matching fan invites. Never run on retry.
 import { existsSync } from "node:fs";
-import type { Tables, TablesInsert } from "../types/database";
 import { createAdminClient } from "../lib/supabase/admin";
 import { recomputeStats } from "../lib/points/stats";
 import { computeScoreForSubmission } from "../lib/score";
@@ -21,7 +22,8 @@ async function seedAudienceAndComments(db: ReturnType<typeof createAdminClient>,
   const ids = batch.clips.map((clip) => clip.submission.id);
   const [audiences, comments] = await Promise.all([
     db.from("submission_audience").select("submission_id, cities").in("submission_id", ids),
-    db.from("comment_samples").select("*").in("submission_id", ids),
+    db.from("comment_samples").select("id, submission_id, platform, body, author_handle, comment_likes")
+      .in("submission_id", ids),
   ]);
   check(audiences);
   check(comments);
@@ -31,9 +33,7 @@ async function seedAudienceAndComments(db: ReturnType<typeof createAdminClient>,
     return saved !== undefined && (!Array.isArray(saved) || saved.length < 8)
       ? [{ submission_id: audience.submission_id, cities: audience.cities }] : [];
   });
-  const previous: (Tables<"comment_samples"> & { author_handle?: string | null; comment_likes?: number })[] =
-    comments.data ?? [];
-  const byId = new Map(previous.map((comment) => [comment.id, comment]));
+  const byId = new Map((comments.data ?? []).map((comment) => [comment.id, comment]));
   const authors = batch.samples.flatMap(({ id, submission_id, author_handle, comment_likes }) => {
     const row = byId.get(id);
     if (!row || row.submission_id !== submission_id || (row.author_handle && row.comment_likes != null)) return [];
@@ -42,13 +42,9 @@ async function seedAudienceAndComments(db: ReturnType<typeof createAdminClient>,
   });
   const insertOnce = { ignoreDuplicates: true };
   check(await db.from("submission_audience").upsert(batch.clips.map((c) => c.audience), insertOnce));
-  const samples: TablesInsert<"comment_samples">[] = batch.samples;
-  check(await db.from("comment_samples").upsert(samples, insertOnce));
+  check(await db.from("comment_samples").upsert(batch.samples, insertOnce));
   if (cityPatches.length) check(await db.from("submission_audience").upsert(cityPatches));
-  if (authors.length) {
-    const patches: TablesInsert<"comment_samples">[] = authors;
-    check(await db.from("comment_samples").upsert(patches));
-  }
+  if (authors.length) check(await db.from("comment_samples").upsert(authors));
 }
 
 // Historical achievements predate these live campaigns. Leave campaign_id null.
@@ -111,7 +107,8 @@ async function main() {
       (row.is_simulated && !clipIds.has(row.id))) ||
     existingResults.data?.some((row) => !resultIds.has(row.id))) {
     throw new Error("Overlapping demo data in NOVA1, RADU1 or ILIN1. No changes made. " +
-      "Check the existing seed before importing. The worker clean command also deletes daily results and briefs.");
+      "Review both demo datasets before importing. Worker clean also removes daily results, briefs, " +
+      "demo memberships, stats, achievements and matching fan invites.");
   }
   const insertOnce = { ignoreDuplicates: true };
   for (const { campaign, batch } of batches) {
