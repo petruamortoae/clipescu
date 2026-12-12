@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { Activity, Plus, Target, Video } from "lucide-react";
+import { Activity, LogOut, Plus, Target, Video } from "lucide-react";
 import { AchievementRow } from "@/components/ui/achievement-row";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { signOut } from "@/lib/supabase/sign-out";
 import { platforms } from "../campanii/[id]/workflow";
 import { dashboardData } from "./data";
 import { clipInsights, type Insight } from "./insights";
@@ -68,6 +69,9 @@ export default async function ClipperDashboardPage() {
           <Button asChild variant="ghost"><Link href="/campanii">Campanii</Link></Button>
           <Button asChild variant="secondary"><Link href="/panou/profil">Profilul meu</Link></Button>
           <Button asChild><Link href="/recompense">Recompense</Link></Button>
+          <form action={signOut}>
+            <Button type="submit" variant="ghost" size="icon" aria-label="Ieși din cont"><LogOut aria-hidden /></Button>
+          </form>
         </>} />
       <LiveTotals id={viewer.id} totals={totals} achievements={achievements} />
       <div className="flex flex-wrap items-center justify-between gap-3">

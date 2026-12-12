@@ -14,8 +14,9 @@ export async function getViewer(db: Client) {
   const { data: session } = await db.auth.getClaims();
   if (!session?.claims.sub) return null;
   const userId = session.claims.sub;
-  const { data, error } = await db.from("profiles").select("role, display_name").eq("id", userId).single();
-  if (error || !data) throw new Error("Nu am putut citi profilul.");
+  const { data, error } = await db.from("profiles").select("role, display_name").eq("id", userId).maybeSingle();
+  if (error) throw new Error("Nu am putut citi profilul.");
+  if (!data) return null;
   return { id: userId, role: data.role, display_name: data.display_name };
 }
 

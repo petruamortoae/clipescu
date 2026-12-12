@@ -1,6 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/client";
 import type { Database } from "@/types/database";
+import { createClient } from "./client";
 
 /**
  * Subscribes to database changes as the signed-in user and returns the cleanup.
@@ -10,6 +10,7 @@ import type { Database } from "@/types/database";
 export function listen(
   build: (supabase: SupabaseClient<Database>) => RealtimeChannel,
   onJoined?: () => void,
+  onLost?: () => void,
 ): () => void {
   const supabase = createClient();
   let channel: RealtimeChannel | undefined;
@@ -17,7 +18,9 @@ export function listen(
   void supabase.realtime.setAuth().then(() => {
     if (left) return;
     channel = build(supabase).subscribe((status) => {
+      if (left) return;
       if (status === "SUBSCRIBED") onJoined?.();
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") onLost?.();
     });
   });
   return () => {

@@ -10,14 +10,6 @@ export function levelProgress(points: number) {
     percent: next ? Math.max(0, (points - current.min) / (next.min - current.min) * 100) : 100 };
 }
 
-export type Reading = { views: number; likes: number; comments: number; shares: number };
-const engagement = (m: Reading) => m.likes + m.comments + m.shares;
-
-export function suspicious(latest: Reading, previous?: Reading) {
-  return latest.views > 0 && (engagement(latest) / latest.views < .005 ||
-    (!!previous && latest.views - previous.views > 20000 && engagement(latest) === engagement(previous)));
-}
-
 export type PointsInput = {
   status: string; views: number; threshold: number; cap: number; rate: number; campaignPoints: number;
   firstPass?: boolean; ownAngle?: boolean; violation?: boolean; flagged?: boolean;

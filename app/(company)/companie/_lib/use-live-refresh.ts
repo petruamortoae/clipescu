@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { listen } from "./listen";
+import { listen } from "@/lib/supabase/listen";
 
 /** Loads the page's data again when a row of the table changes. `filter`: "column=eq.value". */
 export function useLiveRefresh(

@@ -1,5 +1,6 @@
 // Job runner. One process, one job at a time, on the laptop with ffmpeg and the
 // Claude Code login: npm run worker
+import { createServer } from "node:net";
 import { ZodError } from "zod";
 import { JobError } from "@/lib/ai/errors";
 import type { Enums, Json, Tables } from "@/types/database";
@@ -11,6 +12,8 @@ import { handleReviewSubmission, sendToHuman } from "./handlers/review-submissio
 import { sourcePayload, handleTranscribe } from "./handlers/transcribe";
 
 const POLL_MS = 2000;
+/** Held while the worker runs, so a second one on this laptop stops at once. */
+const LOCK_PORT = 47811;
 
 // Jobs of other types stay queued until their phase is built.
 const handlers: Partial<Record<Enums<"job_type_t">, (payload: Json) => Promise<void>>> = {
@@ -128,7 +131,21 @@ async function takeBackInterrupted(): Promise<void> {
   if (interrupted.length) console.log(`Took back ${interrupted.length} interrupted jobs`);
 }
 
+/** A second worker would take back the running jobs of the first and repeat them. */
+function onlyOne(): Promise<void> {
+  return new Promise((resolve) => {
+    createServer()
+      .on("error", () => {
+        console.error("Another worker already runs on this laptop. Use that one.");
+        process.exit(1);
+      })
+      .listen(LOCK_PORT, "127.0.0.1", resolve)
+      .unref();
+  });
+}
+
 async function main() {
+  await onlyOne();
   let stopping = false;
   process.on("SIGINT", () => {
     if (stopping) process.exit(1);

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { lockOpen, unlockedArea } from "@/lib/motion/presets";
 import { createClient } from "@/lib/supabase/client";
+import { listen } from "@/lib/supabase/listen";
 import type { Campaign, Viewer } from "../data";
 import { joinCampaign } from "./actions";
 
@@ -34,21 +35,18 @@ export function Membership({ campaign, viewer, status }: Props) {
       if (active && !error && data?.status !== status) router.refresh();
     };
 
-    const channel = db.channel(`application:${id}:${clipperId}`)
+    const leave = listen((client) => client.channel(`application:${id}:${clipperId}`)
       .on("postgres_changes", {
         schema: "public", table: "campaign_members", event: "UPDATE", filter: `clipper_id=eq.${clipperId}`,
       }, ({ new: row }) => {
         if (active && row.campaign_id === id && row.status !== status) router.refresh();
-      })
-      .subscribe((state) => {
-        if (state === "SUBSCRIBED") void checkDecision();
-      });
+      }), () => void checkDecision());
 
     window.addEventListener("focus", checkDecision);
     return () => {
       active = false;
       window.removeEventListener("focus", checkDecision);
-      void db.removeChannel(channel);
+      leave();
     };
   }, [clipperId, id, router, status]);
 

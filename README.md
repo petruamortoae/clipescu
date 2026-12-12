@@ -79,8 +79,8 @@ npm run worker
 ```
 
 - Needs ffmpeg in PATH, `OPENAI_API_KEY` and the service role key in `.env.local`, and Claude Code signed in (`claude` once in a terminal).
-- **Run only one.** It takes back every job left `running`, so a second worker would repeat the work of the first. Stopping it at any moment is safe: the next start continues with the clips that are not finished.
-- It handles `transcribe` and `auto_clip`. Other job types stay `queued` until their phase is built.
+- **Run only one.** It takes back every job left `running`, so a second worker would repeat the work of the first; it refuses to start. Restart it after a change in `worker/` or `lib/`. Stopping it at any moment is safe: the next start continues with the clips that are not finished.
+- It handles all five job types. `prompt_clip` and `review_submission` go first, because a clipper waits for them.
 - Sources are at most 50 MB (the file limit of the Supabase free plan), at least 15 seconds, with speech.
 - Finished clips are in the public bucket `clips`: `{campaign_id}/{clip_id}/clean.mp4`, `captioned.mp4`, `thumbnail.jpg`. The last four sources stay cached in the temp folder `clipescu-sources`.
 - New clips wait for approval with status `ready`. A `draft` campaign moves to `library_review`; a live one stays live.

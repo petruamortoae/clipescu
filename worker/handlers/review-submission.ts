@@ -47,7 +47,7 @@ export async function handleReviewSubmission(payload: Json): Promise<void> {
   // again, in case the worker stopped between the two. They never count twice.
   if (!["uploaded", "reviewing"].includes(submission.status)) {
     if (submission.verdict && ["approved", "rejected"].includes(submission.status)) {
-      await onSubmissionReviewed(id);
+      await awardPoints(id);
     }
     return;
   }
@@ -74,7 +74,19 @@ export async function handleReviewSubmission(payload: Json): Promise<void> {
       .eq("status", "reviewing"),
   );
   console.log(`  ${outcome.status}: ${outcome.verdict_reason}`);
-  await onSubmissionReviewed(id);
+  await awardPoints(id);
+}
+
+/** The network may drop for a moment. Points never count twice, so this can run again. */
+async function awardPoints(id: string, attempts = 4): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await onSubmissionReviewed(id);
+    } catch (error) {
+      if (attempt >= attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+  }
 }
 
 async function review(submission: Submission) {

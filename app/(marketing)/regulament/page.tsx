@@ -19,7 +19,7 @@ const chapters = [
 
 const checklist = [
   ["Materialul", "Folosește filmările din campania aleasă. Verificarea compară ce se aude în clip cu materialul original."],
-  ["Formatul", "Montează pe verticală, cu o durată între 15 și 60 de secunde. Încarcă un fișier MP4 sau MOV de cel mult 100 MB."],
+  ["Formatul", "Montează pe verticală, cu o durată între 15 și 60 de secunde. Încarcă un fișier MP4 sau MOV de cel mult 50 MB."],
   ["Creditele", "Trece în descriere numele artistului și titlul piesei, dacă există, așa cum apar în campanie."],
   ["Publicitatea", "Include #ad sau #publicitate în descriere."],
   ["Sensul", "Păstrează sensul celor spuse de artist. Nu tăia o replică astfel încât să transmită alt mesaj."],

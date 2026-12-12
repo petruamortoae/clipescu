@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { prepareMissions } from "../missions/update";
 import { rankIn, type Activity } from "./activity";
 import { clipEventPlan, eventId } from "./events";
-import { computePoints, dayNumber, levelProgress, median, rewardEligible, streaks, suspicious } from "./rules";
+import { computePoints, dayNumber, levelProgress, median, rewardEligible, streaks } from "./rules";
+import { isSuspicious } from "../score/results";
 
 const clip = { views: 3000, status: "approved", threshold: 3000, cap: 500000, rate: 10, campaignPoints: 500 };
 
@@ -38,10 +39,11 @@ test("only rejected meaning or banned violations cost points", () => {
 
 test("flag thresholds and payment hold", () => {
   const metric = { views: 100000, likes: 480, shares: 12, comments: 8 };
-  assert.equal(suspicious(metric), false);
-  assert.equal(suspicious({ ...metric, likes: 479 }), true);
-  assert.equal(suspicious(metric, { ...metric, views: 80000 }), false);
-  assert.equal(suspicious(metric, { ...metric, views: 79999 }), true);
+  assert.equal(isSuspicious([metric]), false);
+  assert.equal(isSuspicious([{ ...metric, likes: 479 }]), true);
+  assert.equal(isSuspicious([metric, { ...metric, views: 80000 }]), false);
+  assert.equal(isSuspicious([metric, { ...metric, views: 79999 }]), true);
+  assert.equal(isSuspicious([{ views: 999, likes: 0, shares: 0, comments: 0 }]), false);
   assert.equal(computePoints({ ...clip, flagged: true }).earnings, 0);
   assert.equal(computePoints({ ...clip, flagged: true }).kinds.campaign_clip, 0);
 });

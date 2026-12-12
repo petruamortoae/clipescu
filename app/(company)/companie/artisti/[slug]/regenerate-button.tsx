@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { listen } from "../../_lib/listen";
+import { listen } from "@/lib/supabase/listen";
 import { regenerateBrief } from "./actions";
 
 /** `writing`: the worker has a brief job for this artist. The page updates when it ends. */

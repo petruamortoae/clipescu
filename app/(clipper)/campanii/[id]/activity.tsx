@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { listen } from "@/lib/supabase/listen";
 import type { CampaignDetails } from "../data";
 
 // Keep the subscription mounted when the user switches tabs. Refresh from the
@@ -15,23 +15,21 @@ export function CampaignActivity({ campaignId, details }: { campaignId: string; 
   const watching = waiting || details.submissions.some((row) => row.status === "human_review");
   const rankedIds = details.standings.map((row) => row.clipper_id).join(",");
   useEffect(() => {
-    const db = createClient();
     const ranked = new Set(rankedIds.split(","));
     let timer: number | undefined;
     const refresh = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => router.refresh(), 150);
     };
-    const channel = db.channel("ranking:" + campaignId)
+    const leave = listen((db) => db.channel("ranking:" + campaignId)
       .on("postgres_changes", {
         event: "*", schema: "public", table: "clipper_stats", filter: "campaign_id=eq." + campaignId,
       }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "clipper_achievements" },
-        ({ new: row }) => { if ("clipper_id" in row && ranked.has(String(row.clipper_id))) refresh(); })
-      .subscribe();
+        ({ new: row }) => { if ("clipper_id" in row && ranked.has(String(row.clipper_id))) refresh(); }));
     return () => {
       window.clearTimeout(timer);
-      void db.removeChannel(channel);
+      leave();
     };
   }, [router, campaignId, rankedIds]);
   const missingClean = details.status === "accepted"
@@ -49,12 +47,11 @@ export function CampaignActivity({ campaignId, details }: { campaignId: string; 
 
   useEffect(() => {
     if (!clipperId) return;
-    const db = createClient();
     let active = true;
     const refresh = () => {
       if (active && !document.hidden) router.refresh();
     };
-    const channel = db.channel("clips:" + campaignId + ":" + clipperId)
+    const leave = listen((db) => db.channel("clips:" + campaignId + ":" + clipperId)
       .on("postgres_changes", {
         schema: "public", table: "library_clips", event: "*", filter: "campaign_id=eq." + campaignId,
       }, ({ new: row }) => {
@@ -64,10 +61,7 @@ export function CampaignActivity({ campaignId, details }: { campaignId: string; 
         schema: "public", table: "submissions", event: "*", filter: "clipper_id=eq." + clipperId,
       }, ({ new: row }) => {
         if ("campaign_id" in row && row.campaign_id === campaignId) refresh();
-      })
-      .subscribe((state) => {
-        if (state === "SUBSCRIBED" && watching) refresh();
-      });
+      }), () => { if (watching) refresh(); });
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("online", refresh);
     // Reconcile missed events and recheck queue membership if the worker starts.
@@ -77,7 +71,7 @@ export function CampaignActivity({ campaignId, details }: { campaignId: string; 
       window.clearInterval(poll);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
-      void db.removeChannel(channel);
+      leave();
     };
   }, [campaignId, clipperId, router, waiting, watching]);
 

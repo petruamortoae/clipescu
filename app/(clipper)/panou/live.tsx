@@ -7,7 +7,7 @@ import { Wallet, Eye, Layers3, Zap } from "lucide-react";
 import { AchievementIcon } from "@/components/ui/achievement-icon";
 import { Progress } from "@/components/ui/progress";
 import { StatTile } from "@/components/ui/stat-tile";
-import { createClient } from "@/lib/supabase/client";
+import { listen } from "@/lib/supabase/listen";
 import { ACHIEVEMENT_MS, achievementIcon, achievementOverlay, achievementTitle, celebrate, levelUp,
   MAX_ANIMATED_ITEMS, missionCheck, missionComplete, pageFade, pointsChip } from "@/lib/motion/presets";
 import type { Dashboard } from "./data";
@@ -19,7 +19,6 @@ function useDashboardUpdates(id: string) {
   const router = useRouter();
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
-    const db = createClient();
     let active = true;
     let timer: number | undefined;
     function refresh() {
@@ -38,21 +37,17 @@ function useDashboardUpdates(id: string) {
       refresh();
     }
     const filter = "clipper_id=eq." + id;
-    const channel = db.channel("dashboard:" + id)
+    const leave = listen((db) => db.channel("dashboard:" + id)
       .on("postgres_changes", { event: "*", schema: "public", table: "submissions", filter }, ({ new: row }) => {
+        refresh();
         if ("status" in row && ["approved", "posted", "rejected"].includes(String(row.status))) {
           void reconcile(String(row.campaign_id));
-        } else refresh();
+        }
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "clipper_stats", filter }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "clipper_achievements", filter }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "campaign_members", filter }, refresh)
-      .subscribe((state) => {
-        if (state === "SUBSCRIBED") void reconcile(null);
-        if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") {
-          if (active) setUnavailable(true);
-        }
-      });
+      .on("postgres_changes", { event: "*", schema: "public", table: "campaign_members", filter }, refresh),
+    () => void reconcile(null), () => setUnavailable(true));
     const resume = () => { if (!document.hidden) void reconcile(null); };
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", resume);
@@ -61,7 +56,7 @@ function useDashboardUpdates(id: string) {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", resume);
-      void db.removeChannel(channel);
+      leave();
     };
   }, [router, id]);
   return unavailable;

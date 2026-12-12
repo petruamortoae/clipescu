@@ -1,7 +1,7 @@
 import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { signOut } from "../_lib/sign-out";
+import { signOut } from "@/lib/supabase/sign-out";
 
 type StaffHeaderProps = {
   /** Name of the area, for screen readers. */

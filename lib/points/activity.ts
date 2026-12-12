@@ -1,6 +1,7 @@
 import type { Tables } from "@/types/database";
 import { createAdminClient } from "../supabase/admin";
-import { dayNumber, median, streaks, suspicious, type Reading } from "./rules";
+import { isSuspicious, type Reading } from "../score/results";
+import { dayNumber, median, streaks } from "./rules";
 
 export type Admin = ReturnType<typeof createAdminClient>;
 
@@ -61,9 +62,10 @@ export type ActivityClip = Pick<Tables<"submissions">,
 export function buildActivity(name: string, clips: ActivityClip[], metrics: Map<string, Reading[]>,
   scores: Map<string, number>, artists: Map<string, string>, owned: Map<string, string>) {
   const records = clips.map((s) => {
-    const [latest, previous] = metrics.get(s.id) ?? [];
+    const readings = metrics.get(s.id) ?? [];
+    const [latest] = readings;
     const approved = s.status === "posted" || s.status === "approved";
-    const flagged = !!latest && suspicious(latest, previous);
+    const flagged = isSuspicious(readings);
     const date = s.created_at ?? s.posted_at;
     return {
       id: s.id, campaignId: s.campaign_id, status: s.status, approved, firstPass: s.first_pass === true,

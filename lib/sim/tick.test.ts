@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { suspicious } from "../points/rules";
+import { isSuspicious } from "../score/results";
 import { personas, type ClipAttributes } from "./personas";
 import { nextMetric } from "./tick";
 
@@ -18,7 +18,7 @@ test("a tick adds 300 to 2500 views and engagement only on the new views", () =>
   assert.equal(next.views, 1700);
   assert.deepEqual([next.likes - first.likes, next.comments - first.comments,
     next.shares - first.shares, next.saves - first.saves], [84, 8, 11, 14]);
-  assert.equal(suspicious(next, first), false);
+  assert.equal(isSuspicious([next, first]), false);
   assert.equal(next.is_simulated, true);
 });
 

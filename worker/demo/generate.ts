@@ -2,7 +2,7 @@
 // section 22.6: clips, results, comments, and the clippers behind them. For the analytics
 // until supabase/seed-analytics.ts (Alex) exists. Its submissions have ids that start with
 // "da7a", so they can be removed completely. Used by ../demo-data.ts and by /grup/demo.
-import { earnings } from "@/lib/score/results";
+import { recomputeBatch } from "@/lib/points/batch";
 import { computeScoresForCampaign } from "@/lib/score";
 import type { Enums } from "@/types/database";
 import { db, must, write } from "../db";
@@ -197,17 +197,12 @@ const LYRICS = /miez|betonul|am crescut pe beton|scrisor/i;
 
 /** Share of clips approved on the first try, by clipper. */
 const FIRST_PASS = [0.95, 0.7, 0.85, 0.6, 0.9, 0.75, 0.5, 0.98, 0.8, 0.65, 0.9, 0.4];
-/** Clippers with a seven day streak. */
-const STREAK = [0, 7, 10];
 const NOTES: Record<number, string> = {
   7: "Fac clipuri de trap de doi ani. Primul mi-a trecut de 100.000 de vizualizări.",
   8: "Sunt din Constanța și îl ascult pe Radu de la prima piesă.",
   10: "Montez zilnic, pot posta noaptea, când e publicul lui online.",
   11: "Abia încep, dar vreau să învăț.",
 };
-const LEVELS: [from: number, name: string][] = [
-  [50_000, "Platina"], [10_000, "Aur"], [2_000, "Argint"], [0, "Bronz"],
-];
 
 /** True when the campaigns have results that are not from here. */
 export async function hasOtherData(): Promise<boolean> {
@@ -222,11 +217,21 @@ export async function hasOtherData(): Promise<boolean> {
 export async function cleanDemo(): Promise<void> {
   // Results first: a reset that stops halfway then still counts as our own data.
   await write(() => db.from("campaign_results").delete().in("campaign_id", CAMPAIGNS));
-  for (const table of ["campaign_members", "clipper_stats"] as const) {
+  for (const table of ["campaign_members", "clipper_stats", "point_events"] as const) {
     await write(() =>
       db.from(table).delete().in("campaign_id", CAMPAIGNS).in("clipper_id", CLIPPERS),
     );
   }
+  const missions = await must(() =>
+    db.from("missions").select("id").in("campaign_id", CAMPAIGNS),
+  );
+  await write(() =>
+    db
+      .from("mission_progress")
+      .delete()
+      .in("clipper_id", CLIPPERS)
+      .in("mission_id", missions.map(({ id }) => id)),
+  );
   await write(() => db.from("clipper_achievements").delete().in("clipper_id", CLIPPERS));
   // By handle: a demo fan can be invited into any campaign, also one made by hand.
   await write(() => db.from("fan_invites").delete().like("handle", "@%.demo%"));
@@ -246,9 +251,8 @@ export async function cleanBriefs(): Promise<void> {
 }
 
 export async function loadDemo(): Promise<void> {
-  const loaded: Loaded[] = [];
-  for (const persona of PERSONAS) loaded.push(await loadCampaign(persona));
-  await loadClippers(loaded);
+  for (const persona of PERSONAS) await loadCampaign(persona);
+  await loadClippers();
 }
 
 async function loadCampaign(persona: Persona) {
@@ -304,8 +308,6 @@ async function loadCampaign(persona: Persona) {
         status: "posted" as const,
         verdict_reason: "Clipul respectă toate regulile. Îl poți posta.",
         first_pass: random() < FIRST_PASS[places.clipper[i]],
-        // The live simulator moves these: one clip of each clipper in the first campaign.
-        is_simulated: persona.code === "1" && places.clipper.indexOf(places.clipper[i]) === i,
         moment_type: persona.moments[places.moment[i]],
         hook_type: persona.hooks[places.hook[i]],
         length_s: seconds,
@@ -394,9 +396,7 @@ async function loadCampaign(persona: Persona) {
   const campaign = await must(() =>
     db
       .from("campaigns")
-      .select(
-        "artist_slug, company_id, campaign_points, rate_per_1k_ron, min_views_threshold, max_paid_views_per_clip",
-      )
+      .select("artist_slug, company_id")
       .eq("id", persona.campaign)
       .single(),
   );
@@ -410,75 +410,43 @@ async function loadCampaign(persona: Persona) {
       db.from("jobs").insert({ type: "analyze_comments", payload: { artist_slug, company_id } }),
     );
   }
-  return {
-    campaign: { ...campaign, id: persona.campaign },
-    clips: clips.flatMap(({ submission, metrics }, i) =>
-      i === FAKE ? [] : [{ ...submission, views: metrics.views }],
-    ),
-  };
 }
-type Loaded = Awaited<ReturnType<typeof loadCampaign>>;
 
-/** Memberships, applications and levels that fit the clips above. */
-async function loadClippers(campaigns: Loaded[]) {
-  const names = await must(() =>
-    db.from("profiles").select("id, display_name").in("id", CLIPPERS),
-  );
-  const scores = await must(() =>
-    db.from("scores").select("submission_id, total").in("submission_id", PERSONAS.flatMap(clipIds)),
-  );
-  const scoreOf = new Map(scores.map((row) => [row.submission_id, Number(row.total)]));
-  const now = Date.now();
-  const daysAgo = (days: number) => new Date(now - days * 24 * 3600_000).toISOString();
-
-  const people = CLIPPERS.map((id, index) => {
-    const stats = campaigns.flatMap(({ campaign, clips }) => {
-      const own = clips.filter((clip) => clip.clipper_id === id);
-      if (own.length === 0) return [];
-      const sum = (value: (clip: (typeof own)[number]) => number) =>
-        own.reduce((total, clip) => total + value(clip), 0);
-      return [
-        {
-          campaign_id: campaign.id,
-          clipper_id: id,
-          display_name: names.find((one) => one.id === id)?.display_name ?? "Clipper",
-          // Shared PRD, sections 16 and 23.2, without the streak and impact bonuses.
-          points: sum(
-            ({ views, first_pass }) =>
-              (views >= campaign.min_views_threshold ? campaign.campaign_points : 0) +
-              Math.min(5000, Math.floor(views / 100)) +
-              (first_pass ? 50 : 0),
-          ),
-          verified_views: sum(({ views }) => views),
-          approved_clips: own.length,
-          earnings_ron: Math.round(sum(({ views }) => earnings(views, campaign))),
-          superfan_score: Math.round((sum((clip) => scoreOf.get(clip.id) ?? 0) / own.length) * 10) / 10,
-          streak_days: STREAK.includes(index) ? 7 : index % 4,
-        },
-      ];
-    });
-    const points = stats.reduce((total, row) => total + row.points, 0);
-    const level = LEVELS.find(([from]) => points >= from)![1];
-    return { id, index, stats: stats.map((row) => ({ ...row, level })) };
-  });
-
-  await write(() => db.from("clipper_stats").upsert(people.flatMap(({ stats }) => stats)));
-  const closed = PERSONAS[1];
-  const members = people.flatMap(({ id, stats }) =>
-    stats.map(({ campaign_id }) => ({
-      campaign_id,
-      clipper_id: id,
+/** Memberships and applications, then points, missions and levels as after a review. */
+async function loadClippers() {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 3600_000).toISOString();
+  const members = PERSONAS.flatMap(({ campaign, clippers }) =>
+    clippers.map((_, index) => ({
+      campaign_id: campaign,
+      clipper_id: clipperId(index),
       status: "accepted",
       note: null,
       joined_at: daysAgo(10),
     })),
   );
-  const applicants = people.slice(closed.clippers.length).map(({ id, index }, i) => ({
+  const closed = PERSONAS[1];
+  const applicants = CLIPPERS.slice(closed.clippers.length).map((id, i) => ({
     campaign_id: closed.campaign,
     clipper_id: id,
     status: "requested",
-    note: NOTES[index] ?? null,
+    note: NOTES[closed.clippers.length + i] ?? null,
     joined_at: daysAgo((i + 1) / 8),
   }));
   await write(() => db.from("campaign_members").upsert([...members, ...applicants]));
+  await recomputeBatch(db, members);
+
+  // The live simulator moves these: one clip of each clipper in the first campaign.
+  // Marked last, so a simulator that still runs cannot touch a half-loaded demo.
+  const [live] = PERSONAS;
+  const clips = await must(() =>
+    db
+      .from("submissions")
+      .select("id, clipper_id")
+      .in("id", Array.from({ length: CLIPS }, (_, i) => i).filter((i) => i !== FAKE).map((i) => clipId(live, i)))
+      .order("id"),
+  );
+  const firstClips = new Map(clips.toReversed().map((clip) => [clip.clipper_id, clip.id]));
+  await write(() =>
+    db.from("submissions").update({ is_simulated: true }).in("id", [...firstClips.values()]),
+  );
 }

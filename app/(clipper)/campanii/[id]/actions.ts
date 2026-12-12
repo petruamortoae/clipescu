@@ -167,11 +167,18 @@ export async function submitVideo(input: z.infer<typeof finalVideo>) {
     db.storage.from("submissions").list(directory, { search: filename }),
     libraryClipId && db.from("library_clips").select("id").eq("id", libraryClipId)
       .eq("campaign_id", campaignId).eq("status", "approved").maybeSingle(),
-    db.from("submissions").select("id").eq("campaign_id", campaignId).eq("clipper_id", viewer.id)
+    db.from("submissions").select("id, status").eq("campaign_id", campaignId).eq("clipper_id", viewer.id)
       .eq("storage_path", path).maybeSingle(),
   ]);
   if (existing.error) return "Nu am putut verifica fișierul. Încearcă din nou.";
   if (existing.data) {
+    if (existing.data.status === "uploaded") {
+      // Sent before, but the connection may have dropped before its review was queued.
+      const queued = await createAdminClient().from("jobs").select("id").eq("type", "review_submission")
+        .eq("payload->>submission_id", existing.data.id).limit(1);
+      if (queued.error) return "Nu am putut verifica fișierul. Încearcă din nou.";
+      if (!queued.data.length) return enqueue(access, "review_submission", existing.data.id);
+    }
     revalidatePath("/campanii/" + campaignId);
     return null;
   }

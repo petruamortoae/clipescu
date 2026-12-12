@@ -2,7 +2,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listen } from "@/app/(company)/companie/_lib/listen";
+import { listen } from "@/lib/supabase/listen";
 import { createClient } from "@/lib/supabase/client";
 import type { Database } from "@/types/database";
 
