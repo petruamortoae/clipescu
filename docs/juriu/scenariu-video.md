@@ -8,8 +8,8 @@ Textul pentru voce este opțional: video-ul se înțelege și fără el. Îl cit
 | --- | --- | --- | --- | --- |
 | 0:00–0:05 | Problema | Benzi de film în mișcare, apoi un singur clip luminat | | Ai ore de filmare. Publicul vede câteva secunde. |
 | 0:05–0:10 | Clipescu | Numele și clipul | | Clipescu face dintr-o filmare o campanie întreagă. |
-| 0:10–0:22 | Tăiere automată | Cursorul trece peste filmare și sar clipuri verticale, cu subtitrări | Montajul durează minute, nu ore | AI-ul ascultă filmarea, găsește momentele bune și le taie vertical, cu titluri și subtitrări. |
-| 0:22–0:31 | Clip la cerere | Clipperul scrie ce momente vrea, iar ele se lipesc din filmare | Fiecare postează altceva | Vrei altceva? Scrii ce momente cauți, iar AI-ul le taie din filmare și le lipește într-un colaj. |
+| 0:10–0:22 | Tăiere automată | Cursorul trece peste filmare și sar clipuri verticale, cu subtitrări | Montajul durează minute, nu ore | AI-ul ascultă filmarea, găsește momentele bune și le taie vertical, cu titluri și subtitrări. De aici, fiecare clipper editează în felul lui. |
+| 0:22–0:31 | Clip la cerere | Clipperul scrie ce momente vrea, iar ele se lipesc din filmare | Fiecare postează altceva | Vrei altceva? Scrii ce momente cauți, iar AI-ul le taie din filmare și le lipește într-un colaj, fără să inventeze nimic. Clipperul montează restul în stilul lui. |
 | 0:31–0:43 | Verificare | Șapte reguli, una picată, corectată, apoi „Aprobat” | Artistul și brandul, protejați | Fiecare clip încărcat trece prin șapte reguli. Dacă lipsește ceva, clipperul vede motivul și corectează. |
 | 0:43–0:53 | Postare și plată | Clipul pe trei platforme, vizualizări și lei în creștere | Bugetul merge pe rezultate | Clipperii postează pe conturile lor și sunt plătiți după vizualizări. |
 | 0:53–1:02 | Conținut original | Un comutator se pornește, apoi apar trei clipuri filmate de clipperi (dans, reacție, poveste), cu piesa campaniei, și primesc „Aprobat” | Campanie și fără filmare | Nu ai filmare? Pornești conținutul original, iar clipperii filmează propriile videouri cu piesa ta. Un om din echipă confirmă că se aude piesa. |
