@@ -5,8 +5,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { homeForRole, type Role } from "@/lib/supabase/roles";
 import { createClient } from "@/lib/supabase/server";
 
-// Only the jury accounts of supabase/jury-accounts.ts. They cannot open the group area.
+// The jury accounts of supabase/jury-accounts.ts, plus the group admin of the demo, asked for by the team
+// on 13 December 2026 so the jury can see the admin area too.
 const ACCOUNTS: Record<string, { email: string; role: Role }> = {
+  admin: { email: "grup@clipescu.test", role: "group_admin" },
   companie: { email: "companie@juriu.test", role: "company" },
   clipper1: { email: "clipper1@juriu.test", role: "clipper" },
   clipper2: { email: "clipper2@juriu.test", role: "clipper" },
