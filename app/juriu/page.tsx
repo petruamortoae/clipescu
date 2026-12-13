@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/server";
 import { workerAlive } from "@/lib/worker-status";
-import { enterAs } from "./actions";
 
 export const metadata: Metadata = {
   title: "Clipescu pentru juriu",
@@ -15,14 +14,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// A new tab for every destination: the list of steps stays open.
+const tab = { target: "_blank", rel: "noopener" } as const;
+
 function Enter({ account, children, secondary }: { account: string; children: ReactNode; secondary?: boolean }) {
   return (
-    <form action={enterAs}>
-      <input type="hidden" name="account" value={account} />
-      <Button type="submit" variant={secondary ? "secondary" : "primary"} className="min-h-12 w-full">
-        {children} <ArrowRight aria-hidden />
-      </Button>
-    </form>
+    <Button variant={secondary ? "secondary" : "primary"} className="min-h-12 w-full" asChild>
+      {/* A plain link: the route signs in and redirects, prefetching it would sign in too. */}
+      <a href={"/juriu/intra?cont=" + account} {...tab}>{children} <ArrowRight aria-hidden /></a>
+    </Button>
   );
 }
 
@@ -65,8 +65,8 @@ export default async function JuryPage({ searchParams }: { searchParams: Promise
         </div>
         <h1 className="text-3xl font-bold tracking-tight text-balance sm:text-5xl">Testează Clipescu în 5 pași</h1>
         <p className="text-muted">
-          Aplicația e online la clipescu.ro. Urmează pașii de mai jos, în ordine: fiecare buton te duce direct
-          unde trebuie, fără parolă. Durează în jur de 6 minute. După fiecare pas, revino la această pagină.
+          Aplicația e online la clipescu.ro. Urmează pașii de mai jos, în ordine: fiecare buton deschide un tab nou,
+          direct unde trebuie, fără parolă. Pagina aceasta rămâne deschisă. Durează în jur de 6 minute.
         </p>
       </header>
 
@@ -84,7 +84,7 @@ export default async function JuryPage({ searchParams }: { searchParams: Promise
             <>Derulează în jos ca să vezi cum câștigă un clipper și clasamentul în direct.</>,
           ]}>
           <Button className="min-h-12 w-full sm:w-fit" asChild>
-            <Link href="/">Deschide prima pagină <ArrowRight aria-hidden /></Link>
+            <Link href="/" {...tab}>Deschide prima pagină <ArrowRight aria-hidden /></Link>
           </Button>
         </Step>
 
@@ -97,10 +97,10 @@ export default async function JuryPage({ searchParams }: { searchParams: Promise
           ]}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Button className="min-h-12 w-full" asChild>
-              <Link href="/join/NOVA1">Intră în campania NOVA <ArrowRight aria-hidden /></Link>
+              <Link href="/join/NOVA1" {...tab}>Intră în campania NOVA <ArrowRight aria-hidden /></Link>
             </Button>
             <Button variant="secondary" className="min-h-12 w-full" asChild>
-              <Link href="/clasament/NOVA1?ecran=1"><MonitorPlay aria-hidden /> Vezi ecranul mare</Link>
+              <Link href="/clasament/NOVA1?ecran=1" {...tab}><MonitorPlay aria-hidden /> Vezi ecranul mare</Link>
             </Button>
           </div>
         </Step>
@@ -123,7 +123,7 @@ export default async function JuryPage({ searchParams }: { searchParams: Promise
 
         <Step n={4} icon={<Building2 aria-hidden />} title="Fii compania: vezi campania și rezultatele" time="2 minute"
           todo={[
-            <>Ieși din contul de clipper (iconița din dreapta sus), revino aici și apasă butonul de mai jos.</>,
+            <>Apasă butonul de mai jos: intri direct în contul firmei.</>,
             <>Deschide campania {strong("NOVA")}: filele Bibliotecă, Clipperi și Scor. Te rugăm doar să te uiți, e folosită pe scenă.</>,
             <>Deschide {strong("Verificare")} și {strong("Analytics")} din meniul de sus.</>,
             <>Opțional: {strong("„Campanie nouă”")}, apoi încarcă o filmare cu vorbire (MP4 sau MOV, cel mult 5 minute și 50 MB). Clipurile apar în aproximativ două minute.</>,
@@ -133,13 +133,16 @@ export default async function JuryPage({ searchParams }: { searchParams: Promise
 
         <Step n={5} icon={<ShieldCheck aria-hidden />} title="Intră în admin: tot grupul, dintr-o privire" time="1 minut"
           todo={[
-            <>Ieși din contul firmei, revino aici și apasă butonul de mai jos.</>,
+            <>Apasă butonul de mai jos: intri direct în panoul grupului.</>,
             <>Vezi toate companiile și campaniile, clipperii și coada de prelucrare (Joburi).</>,
             <>Pagina {strong("Demo")} pornește simulatorul de vizualizări. Te rugăm să nu resetezi datele.</>,
           ]}>
           <div className="sm:w-fit"><Enter account="admin">Intră ca administrator</Enter></div>
         </Step>
       </ol>
+      <p className="text-sm text-muted">
+        Un singur cont e activ o dată în browser: când intri cu alt rol, taburile deschise înainte trec pe contul nou.
+      </p>
 
       <Card className="gap-3">
         <h2 className="text-lg font-semibold">Ce e real și ce e simulat</h2>
@@ -149,7 +152,7 @@ export default async function JuryPage({ searchParams }: { searchParams: Promise
           echipei; dacă un clip așteaptă peste două minute, spune-ne și repornim.
         </p>
         <Button variant="secondary" className="min-h-12 w-full sm:w-fit" asChild>
-          <a href="/Clipescu-prezentare.pdf"><FileText aria-hidden /> Prezentarea (PDF)</a>
+          <a href="/Clipescu-prezentare.pdf" {...tab}><FileText aria-hidden /> Prezentarea (PDF)</a>
         </Button>
       </Card>
     </main>
