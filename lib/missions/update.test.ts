@@ -5,7 +5,7 @@ import { missionProgress } from "./update";
 
 const clip = (verified: number): Activity["records"][number] => ({
   id: "clip", campaignId: "campaign", status: "posted", approved: true, firstPass: true, awarded: 0,
-  day: null, postedDay: null, artist: "nova", ownAngle: false, violation: false, score: null, verified, flagged: false,
+  day: null, postedDay: null, artist: "nova", ownAngle: false, violation: false, score: null, verified, flagged: false, unpaid: false,
 });
 const missions = [{ id: "views", code: "ten_k", target: 10000 }, { id: "first", code: "first_clip", target: 1 }];
 const row = (verified: number) => missionProgress("me", [clip(verified)], 20, missions, [])[0];

@@ -60,7 +60,8 @@ function MyRanking({ campaign, guest, initial }: { campaign: PublicCampaign; gue
       <Card className="gap-3">
         <h3 className="text-lg font-semibold">Fă-ți cont și păstrezi punctele</h3>
         <p className="text-sm text-muted">
-          Acum ești invitat. Cu un e-mail și o parolă rămâi {guest.name}, cu aceleași puncte și același loc.
+          Acum ești invitat și joci doar pe puncte. Cu un e-mail și o parolă rămâi {guest.name}, cu aceleași puncte
+          și același loc, și poți câștiga bani cu clipurile pe care le editezi și le postezi tu.
         </p>
         <Button className="min-h-12 w-full" asChild>
           <Link href={withReturn("/inregistrare", returnPath("/panou"))}>Fă-ți cont <ArrowRight aria-hidden /></Link>

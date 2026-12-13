@@ -85,7 +85,7 @@ export async function postAsGuest(input: z.infer<typeof post>) {
   const admin = createAdminClient();
   const { error } = await admin.from("submissions").insert({
     id: submissionId, campaign_id: campaignId, clipper_id: id, library_clip_id: clip.id,
-    status: "posted", first_pass: true, is_simulated: true, storage_path: null, caption: clip.title,
+    status: "posted", first_pass: true, is_simulated: true, guest_post: true, storage_path: null, caption: clip.title,
     platform: "tiktok", posted_at: now.toISOString(), posted_hour: hour,
     moment_type: clip.moment_type, hook_type: clip.hook_type, length_s: duration > 0 ? duration : null,
   });

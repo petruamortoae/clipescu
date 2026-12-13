@@ -20,7 +20,7 @@ function summarize({ name, records, streak }: Activity, campaign: Terms, views: 
     id: clip.id, awarded: clip.awarded,
     ...computePoints({
       status: clip.status, firstPass: clip.firstPass, violation: clip.violation,
-      views: clip.verified, flagged: clip.flagged, threshold: campaign.min_views_threshold,
+      views: clip.verified, flagged: clip.flagged, unpaid: clip.unpaid, threshold: campaign.min_views_threshold,
       cap: campaign.max_paid_views_per_clip, rate: campaign.rate_per_1k_ron, campaignPoints: campaign.campaign_points,
     }),
   }));
@@ -34,7 +34,7 @@ function summarize({ name, records, streak }: Activity, campaign: Terms, views: 
   // What the flagged clips would earn once the flag is cleared. A rejected clip has nothing here.
   // Their clipper keeps these lei until the flag is decided, see ./budget.
   const disputed = Number(clips.filter((clip) => clip.flagged && clip.approved).reduce((sum, clip) => sum + computePoints({
-    status: clip.status, views: views.get(clip.id) ?? 0, threshold: campaign.min_views_threshold,
+    status: clip.status, views: views.get(clip.id) ?? 0, unpaid: clip.unpaid, threshold: campaign.min_views_threshold,
     cap: campaign.max_paid_views_per_clip, rate: campaign.rate_per_1k_ron, campaignPoints: campaign.campaign_points,
   }).earnings, 0).toFixed(2));
   return { details, stats, disputed };
@@ -67,7 +67,7 @@ export async function recomputeBatch(db: Admin, changed: Pair[], seen = false) {
     db.from("profiles").select("id, display_name").in("id", ids).eq("role", "clipper"),
     db.from("campaigns").select("id, artist_slug, min_views_threshold, max_paid_views_per_clip, rate_per_1k_ron, campaign_points, budget_ron"),
     db.from("submissions")
-      .select("id, clipper_id, campaign_id, library_clip_id, status, first_pass, verdict, created_at, posted_at, view_points_awarded, flag_cleared_at, library_clips(origin, requested_by, campaign_id), scores(total), submission_metrics(views, likes, comments, shares)")
+      .select("id, clipper_id, campaign_id, library_clip_id, status, first_pass, verdict, created_at, posted_at, view_points_awarded, flag_cleared_at, guest_post, library_clips(origin, requested_by, campaign_id), scores(total), submission_metrics(views, likes, comments, shares)")
       .in("clipper_id", ids).in("status", ["posted", "approved", "rejected"])
       .order("captured_at", { ascending: false, nullsFirst: false, referencedTable: "submission_metrics" })
       .order("id", { referencedTable: "submission_metrics" }).limit(2, { referencedTable: "submission_metrics" }),

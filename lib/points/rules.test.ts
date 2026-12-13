@@ -109,7 +109,7 @@ test("approval on appeal cancels the existing violation once, even with the orig
 test("a finished mission waits for its claim, the progress is written once", () => {
   const clips: Activity["records"] = [{
     id: "clip", campaignId: "campaign", status: "posted", approved: true, firstPass: true, awarded: 0,
-    day: null, postedDay: null, artist: "nova", ownAngle: false, violation: false, score: null, verified: 10001, flagged: false,
+    day: null, postedDay: null, artist: "nova", ownAngle: false, violation: false, score: null, verified: 10001, flagged: false, unpaid: false,
   }];
   const missions = [{ id: "views", code: "ten_k", target: 10000 }, { id: "rank", code: "top_ten", target: 1 }];
   const changed = missionProgress("me", clips, 11, missions, []);
@@ -125,4 +125,14 @@ test("calendar days in Bucharest", () => {
   assert.equal(dayString("2026-12-12T21:59:00Z"), "2026-12-12");
   assert.equal(dayString("2026-12-12T22:00:00Z"), "2026-12-13");
   assert.equal(dayString("2026-12-12T22:30:00Z", -1), "2026-12-12");
+});
+
+test("a QR guest post keeps its points and earns no lei", () => {
+  const clip = { status: "posted", views: 3000, threshold: 3000, cap: 100000, rate: 10, campaignPoints: 200, firstPass: true };
+  const paid = computePoints(clip), guest = computePoints({ ...clip, unpaid: true });
+  assert.equal(paid.earnings, 30);
+  assert.equal(guest.earnings, 0);
+  assert.equal(guest.payable, 0);
+  assert.equal(guest.total, paid.total);
+  assert.equal(guest.verified, 3000);
 });

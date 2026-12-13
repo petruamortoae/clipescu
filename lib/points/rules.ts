@@ -31,6 +31,8 @@ export function impactBonus(points: number, score: number, campaignMedian: numbe
 export type PointsInput = {
   status: string; views: number; threshold: number; cap: number; rate: number; campaignPoints: number;
   firstPass?: boolean; violation?: boolean; flagged?: boolean;
+  /** A QR guest post: it plays for points and the ranking, never for lei. */
+  unpaid?: boolean;
 };
 
 /** One clip. The cap is only for paid views, points have none. */
@@ -38,7 +40,7 @@ export function computePoints(input: PointsInput) {
   const approved = input.status === "approved" || input.status === "posted";
   const verified = approved && !input.flagged ? Math.max(0, Math.floor(input.views)) : 0;
   const qualifies = approved && !input.flagged && verified >= input.threshold;
-  const payable = qualifies ? Math.min(verified, input.cap) : 0;
+  const payable = qualifies && !input.unpaid ? Math.min(verified, input.cap) : 0;
   const viewPoints = input.status === "posted" ? viewPointsDue(verified, 0) : 0;
   const kinds = {
     first_pass: approved && input.firstPass ? 50 : 0,

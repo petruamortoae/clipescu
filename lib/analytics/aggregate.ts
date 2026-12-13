@@ -81,7 +81,7 @@ async function loadCampaigns(
     .from("submissions")
     .select(
       `id, campaign_id, clipper_id, caption, platform, first_pass, moment_type, hook_type, length_s,
-       posted_hour, flag_cleared_at, library_clips(title, thumbnail_path),
+       posted_hour, flag_cleared_at, guest_post, library_clips(title, thumbnail_path),
        submission_metrics(views, likes, comments, shares, saves, avg_watch_s, completion_rate,
          skip_rate, sends, profile_visits, follows, sound_clicks),
        submission_audience(age, gender, cities, traffic), scores(total)`,
@@ -115,7 +115,7 @@ async function loadCampaigns(
     // By the pay rules alone, before the budget.
     const raw = new Map<string, number>();
     for (const { row, suspicious } of own) {
-      const paid = suspicious ? 0 : earnings(row.submission_metrics[0]?.views ?? 0, campaign);
+      const paid = suspicious || row.guest_post ? 0 : earnings(row.submission_metrics[0]?.views ?? 0, campaign);
       raw.set(row.clipper_id, (raw.get(row.clipper_id) ?? 0) + paid);
     }
 
@@ -152,7 +152,8 @@ async function loadCampaigns(
         suspicious,
         // The clips of one clipper add up to what the ledger holds for that clipper, and no clip
         // shows more than it earned: lei held for a flagged clip are not spread over the others.
-        earned: suspicious ? 0
+        // A QR guest post plays for points only.
+        earned: suspicious || row.guest_post ? 0
           : earnings(views, campaign) * paidShare(held.get(row.clipper_id) ?? 0, raw.get(row.clipper_id) ?? 0),
         /** Null while the campaign has no results to share out. */
         estimated:

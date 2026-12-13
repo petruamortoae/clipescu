@@ -29,7 +29,7 @@ function violation(value: unknown) {
 }
 
 export type ActivityClip = Pick<Tables<"submissions">,
-  "id" | "campaign_id" | "library_clip_id" | "status" | "first_pass" | "verdict" | "created_at" | "posted_at" | "view_points_awarded" | "flag_cleared_at">;
+  "id" | "campaign_id" | "library_clip_id" | "status" | "first_pass" | "verdict" | "created_at" | "posted_at" | "view_points_awarded" | "flag_cleared_at" | "guest_post">;
 
 export function buildActivity(name: string, clips: ActivityClip[], metrics: Map<string, Reading[]>,
   scores: Map<string, number>, artists: Map<string, string>, owned: Map<string, string>) {
@@ -46,7 +46,7 @@ export function buildActivity(name: string, clips: ActivityClip[], metrics: Map<
       ownAngle: !!s.library_clip_id && owned.get(s.library_clip_id) === s.campaign_id,
       violation: s.status === "rejected" && violation(s.verdict), score: scores.get(s.id) ?? null,
       verified: approved && !flagged ? latest?.views ?? 0 : 0, flagged,
-      awarded: s.view_points_awarded,
+      awarded: s.view_points_awarded, unpaid: s.guest_post,
     };
   });
   const streak = streaks(records.flatMap((s) => s.postedDay ?? []));
